@@ -8,7 +8,9 @@ import { AuthService } from './auth/service.js';
 import { registerAuthHttp } from './auth/http.js';
 import { ProductionRuntime } from './production/runtime.js';
 
-export type AppOptions = { devSockets?:boolean; publicOrigin?:string };
+import type {AccessTokenProvider} from './collector/listSource.js';
+
+export type AppOptions = { devSockets?:boolean; publicOrigin?:string; youtubeAccessTokenProvider?:AccessTokenProvider|null };
 
 export function createApp(db:Database.Database,logLevel='info',options:AppOptions={}) {
   const app=Fastify({
@@ -16,6 +18,7 @@ export function createApp(db:Database.Database,logLevel='info',options:AppOption
     bodyLimit:64*1024,
     trustProxy:false,
   });
+  app.decorate('youtubeAccessTokenProvider',options.youtubeAccessTokenProvider??null);
   app.get('/health',async(_request,reply)=>{
     try {db.prepare('SELECT 1').get();return {status:'ok',service:'metrobus-livepanel'};}
     catch {reply.code(503);return {status:'unavailable',service:'metrobus-livepanel'};}
