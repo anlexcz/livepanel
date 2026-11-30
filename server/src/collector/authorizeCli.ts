@@ -2,18 +2,19 @@ import {createServer} from 'node:http';
 import {writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {homedir} from 'node:os';
-import {createAuthorization,readAuthorizationCode,exchangeAuthorizationCode} from './authorization.js';
+import {createAuthorization,readAuthorizationCode,exchangeAuthorizationCode,readCallbackPort} from './authorization.js';
 
 async function main(){
   const clientId=process.env.YOUTUBE_CLIENT_ID;
   const clientSecret=process.env.YOUTUBE_CLIENT_SECRET;
   if(!clientId||!clientSecret)throw new Error('Set YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET');
   const output=resolve(homedir(),'.livepanel-youtube-oauth.json');
+  const port=readCallbackPort(process.env.LIVEPANEL_OAUTH_CALLBACK_PORT);
   const server=createServer();
   try{
     await new Promise<void>((ok,fail)=>{
       server.once('error',fail);
-      server.listen(0,'127.0.0.1',()=>ok());
+      server.listen(port,'127.0.0.1',()=>ok());
     });
     const address=server.address();
     if(!address||typeof address==='string')throw new Error('Loopback listener unavailable');

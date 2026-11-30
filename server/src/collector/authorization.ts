@@ -40,3 +40,11 @@ export async function exchangeAuthorizationCode(clientId:string,clientSecret:str
     throw new CollectorSourceError('auth','OAuth refresh token missing');
   return data.refresh_token;
 }
+
+/** Unset or zero selects an ephemeral loopback port. */
+export function readCallbackPort(value:string|undefined):number {
+  if(value===undefined||value==='0')return 0;
+  if(!/^[1-9][0-9]{0,4}$/.test(value)||Number(value)>65535)
+    throw new Error('Invalid LIVEPANEL_OAUTH_CALLBACK_PORT');
+  return Number(value);
+}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {createAuthorization,readAuthorizationCode,exchangeAuthorizationCode} from '../src/collector/authorization.js';
+import {createAuthorization,readAuthorizationCode,exchangeAuthorizationCode,readCallbackPort} from '../src/collector/authorization.js';
 const redirect='http://127.0.0.1:12345/oauth/callback';
 test('authorization uses PKCE and offline access',()=>{
   const attempt=createAuthorization('client',redirect);
@@ -34,4 +34,13 @@ test('exchange sends verifier and requires refresh token',async()=>{
   };
   assert.equal(await exchangeAuthorizationCode('client','secret','code',attempt,transport),'synthetic-refresh');
   await assert.rejects(exchangeAuthorizationCode('client','secret','code',attempt,async()=>Response.json({access_token:'only'})));
+});
+
+test('callback port supports SSH forwarding and rejects malformed values',()=>{
+  assert.equal(readCallbackPort(undefined),0);
+  assert.equal(readCallbackPort('0'),0);
+  assert.equal(readCallbackPort('3187'),3187);
+  assert.equal(readCallbackPort('65535'),65535);
+  for(const value of ['', '-1','65536','3.5',' 3187','1e3','03187'])
+    assert.throws(()=>readCallbackPort(value));
 });
