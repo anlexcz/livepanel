@@ -20,7 +20,7 @@ export type ProductionView = {
 };
 export type ProductionAction =
   |'session.start'|'session.stop'|'chat.setMode'
-  |'featured.hide'|'editorial.hide'|'event.pause'|'event.resume';
+  |'featured.hide'|'featured.select'|'featured.extend'|'editorial.hide'|'event.pause'|'event.resume';
 export class ProductionCommandError extends Error {
   constructor(public readonly code:string) { super(code); }
 }

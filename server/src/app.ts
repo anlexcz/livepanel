@@ -7,6 +7,7 @@ import { registerOperatorSocket } from './communication/operatorSocket.js';
 import { AuthService } from './auth/service.js';
 import { registerAuthHttp } from './auth/http.js';
 import { ChatTrial, registerChatTrial } from './collector/trial.js';
+import { registerOverlay } from './production/overlay.js';
 import { ProductionRuntime } from './production/runtime.js';
 
 import type {AccessTokenProvider} from './collector/listSource.js';
@@ -35,7 +36,9 @@ export function createApp(db:Database.Database,logLevel='info',options:AppOption
   if(options.publicOrigin) {
     const auth=new AuthService(db);
     registerAuthHttp(app,auth,options.publicOrigin);
+    const overlay=registerOverlay(app,db,store,processor,options.publicOrigin);
     const youtube=new ChatTrial(options.youtubeAccessTokenProvider??null,db,store,processor);
+    youtube.onGraphic=overlay.ingest;
     registerChatTrial(app,auth,options.publicOrigin,youtube);
     registerOperatorSocket(app,store,processor,auth,options.publicOrigin,youtube);
     youtube.resume();

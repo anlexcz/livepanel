@@ -171,6 +171,14 @@ export class CommandProcessor {
           switch(command.action) {
             case 'chat.setMode':
               return {state:{...state,chat:{mode:p.mode as 'enabled'|'paused'|'disabled'}}};
+            case 'featured.extend':
+              if(state.featured.expiresAtMs===null||state.featured.expiresAtMs<=this.clock())throw new Error('INVALID_STATE no active featured');
+              return {state:{...state,featured:{...state.featured,expiresAtMs:state.featured.expiresAtMs+30000}}};
+            case 'featured.select':{
+              const row=this.db.prepare("SELECT 1 FROM collector_messages WHERE video_id=? AND external_id=? AND json_extract(payload,'$.kind')='chat'").get(current.streamId,p.messageId);
+              if(!row)throw new Error('INVALID_STATE unknown message');
+              return {state:{...state,featured:{messageId:p.messageId as string,expiresAtMs:this.clock()+60000}}};
+            }
             case 'featured.show':
               if ((p.expiresAtMs as number) <= this.clock()) throw new Error('INVALID_STATE expiry must be in future');
               return {state:{...state,featured:{messageId:p.messageId as string,expiresAtMs:p.expiresAtMs as number}}};

@@ -13,6 +13,7 @@ import type {ProductionStore} from '../production/store.js';
 import type {CommandProcessor} from '../communication/processor.js';
 
 export class ChatTrial {
+ onGraphic?:(message:NormalizedMessage,recovered:boolean)=>void;
  private controller:AbortController|null=null;
  private task:Promise<void>|null=null;
  private collector:YouTubeCollector|null=null;
@@ -92,7 +93,7 @@ export class ChatTrial {
     saveCheckpoint:(method,token)=>{this.db.prepare('INSERT INTO collector_checkpoints VALUES(?,?,?) ON CONFLICT(live_chat_id,method) DO UPDATE SET token=excluded.token').run(chat,method,token);},
     onMessage:({message,recovered})=>{
      const result=this.db.prepare('INSERT OR IGNORE INTO collector_messages(live_chat_id,external_id,video_id,payload,received_at_ms,recovered) VALUES(?,?,?,?,?,?)').run(chat,message.externalId,id,JSON.stringify(message),message.receivedAtMs,recovered?1:0);
-     if(result.changes)this.emit();
+     if(result.changes){this.onGraphic?.(message,recovered);this.emit();}
     },
     onStatus:d=>{this.diagnostics=d;this.status=d.status==='streaming'?'connected':d.status;this.reason=d.reason;this.emit();}
    });

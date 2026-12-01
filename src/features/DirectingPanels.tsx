@@ -38,21 +38,22 @@ export default function DirectingPanels({production=false,server,serverReady=fal
   const [featuredRemaining,setFeaturedRemaining]=useState(0);
   // The browser timer is for this demo only; the server will own production expiry.
   useEffect(()=>{
-    if(production)return;
+    if(production){setFeaturedDeadline(server?.featured.expiresAtMs??null);return;}
     if(!featuredId){setFeaturedDeadline(null);setFeaturedRemaining(0);return;}
     const deadline=Date.now()+60000;setFeaturedDeadline(deadline);setFeaturedRemaining(60);
-  },[featuredId,production]);
+  },[featuredId,production,server?.featured.expiresAtMs]);
   useEffect(()=>{
     if(featuredDeadline===null)return;
     const interval=window.setInterval(()=>{
       const remaining=Math.max(0,Math.ceil((featuredDeadline-Date.now())/1000));
       setFeaturedRemaining(remaining);
-      if(remaining===0){window.clearInterval(interval);onFeature(null);}
+      if(remaining===0){window.clearInterval(interval);if(!production)onFeature(null);}
     },250);
     return ()=>window.clearInterval(interval);
-  },[featuredDeadline,onFeature]);
+  },[featuredDeadline,onFeature,production]);
   function extendFeatured(){
     if(!featuredId)return;
+    if(production){onCommand?.('featured.extend');return;}
     setFeaturedDeadline(value=>Math.max(Date.now(),value??Date.now())+30000);
     setFeaturedRemaining(v=>v+30);
   }
@@ -198,13 +199,13 @@ export default function DirectingPanels({production=false,server,serverReady=fal
       <div className="panel-state lp-featured-state">
         <div className="lp-live-state-top">
           <Status type={featured?'good':'neutral'}>{featured?'Zvýrazněno':'Bez zvýraznění'}</Status>
-          {featured&&<span className="lp-live-countdown" title="Zbývající čas lokálního náhledu"><Clock3 size={13}/>{featuredRemaining} s</span>}
+          {featured&&<span className="lp-live-countdown" title="Zbývající čas zobrazení"><Clock3 size={13}/>{featuredRemaining} s</span>}
         </div>
         <p key={featured?.id||'featured-empty'} className="lp-content-change">{featured?<><strong>{featured.author}</strong> · {featured.text}</>:'Žádný zvýrazněný komentář.'}</p>
       </div>
       <div className="lp-live-controls">
         <Buttons>
-          <PanelButton onClick={extendFeatured} disabled={production||!featured}><Clock3 size={15}/> +30 s</PanelButton>
+          <PanelButton onClick={extendFeatured} disabled={!featured||(production&&!serverReady)}><Clock3 size={15}/> +30 s</PanelButton>
           <PanelButton danger onClick={()=>onFeature(null)} disabled={production?(!serverReady||!featuredId):!featured}><EyeOff size={15}/> Skrýt</PanelButton>
         </Buttons>
       </div>

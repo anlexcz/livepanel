@@ -3,7 +3,7 @@ import type { ProductionSnapshot } from '../production/store.js';
 export type Action =
   | 'session.start' | 'session.stop'
   | 'chat.setMode'
-  | 'featured.show' | 'featured.hide'
+  | 'featured.show' | 'featured.hide' | 'featured.select' | 'featured.extend'
   | 'editorial.show' | 'editorial.hide'
   | 'event.pause' | 'event.resume';
 
@@ -25,7 +25,7 @@ export type Result = {
 export type Update = { type: 'UPDATE'; revision: number; category: 'session' | 'chat' | 'featured' | 'editorial' | 'event'; value: unknown };
 export type Snapshot = { type: 'SNAPSHOT'; revision: number; state: ProductionSnapshot };
 
-const actions: Action[] = ['session.start','session.stop','chat.setMode','featured.show','featured.hide','editorial.show','editorial.hide','event.pause','event.resume'];
+const actions: Action[] = ['session.start','session.stop','chat.setMode','featured.show','featured.hide','featured.select','featured.extend','editorial.show','editorial.hide','event.pause','event.resume'];
 const fields = (value: Record<string, unknown>, expected: string[]): boolean =>
   Object.keys(value).sort().join(',') === [...expected].sort().join(',');
 
@@ -47,6 +47,9 @@ export function decodeCommand(raw: unknown): Command | null {
       break;
     case 'chat.setMode':
       if (!fields(p,['mode']) || !['enabled','paused','disabled'].includes(String(p.mode))) return null;
+      break;
+    case 'featured.select':
+      if(!fields(p,['messageId'])||typeof p.messageId!=='string'||p.messageId.length<1||p.messageId.length>256)return null;
       break;
     case 'featured.show':
       if (!fields(p,['messageId','expiresAtMs']) || typeof p.messageId !== 'string' ||
