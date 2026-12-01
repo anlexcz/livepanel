@@ -22,7 +22,7 @@ const sections: { id: Section; name: string; icon: typeof Radio }[] = [
   { id: 'settings', name: 'Nastavení', icon: Settings },
 ];
 const sceneActive = (section: Section) => section === 'intro' || section === 'break' || section === 'outro';
-export default function Shell({ children, production = false, account }: { children: (section: Section) => ReactNode; production?: boolean; account?:ReactNode }) {
+export default function Shell({ children, production = false, account, collectorStatus }: { children: (section: Section) => ReactNode; production?: boolean; account?:ReactNode; collectorStatus?:string }) {
   const [section,setSection]=useState<Section>('live');
   const [open,setOpen]=useState(false);
   const [pending,setPending]=useState<Section|null>(null);
@@ -79,7 +79,7 @@ export default function Shell({ children, production = false, account }: { child
       <div className="status-strip" aria-label={production?'Stav rozpracované serverové režie':'Ukázkové provozní stavy'}>
         {production ? <>
           <span title="Stav WebSocket připojení se zobrazuje v Živé režii"><Radio size={16} className="state-warn"/><span>SERVER BETA</span></span>
-          <span title="YouTube Collector dosud není implementován"><Activity size={16} className="state-error"/><span>Collector offline</span></span>
+          <span title="Omezený REST test Collectoru"><Activity size={16} className={collectorStatus==='connected'?'state-ok':collectorStatus==='connecting'?'state-warn':'state-error'}/><span>Collector {collectorStatus==='connected'?'TEST online':collectorStatus==='connecting'?'připojuji':'offline'}</span></span>
           <span title="OBS overlay dosud není implementován"><Clapperboard size={16} className="state-error"/><span>OBS offline</span></span>
         </> : <>
           <span title="Relace: demo"><Radio size={16} className="state-ok"/><span>DEMO</span></span>

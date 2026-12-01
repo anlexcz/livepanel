@@ -2,15 +2,19 @@ import { useState } from 'react';
 import { Check, Link2, LockKeyhole, Monitor, ShieldCheck, UserRound } from 'lucide-react';
 import { DemoNotice, Field, InfoRow, PageHeading, PanelButton, Surface, Status } from '../components/Ui';
 
-export default function SettingsPage(){
+import {youtubeAction,type ChatTrialState} from '../production/youtube';
+export default function SettingsPage({production=false,trial}: {production?:boolean;trial?:ChatTrialState|null}={}){
+  const [busy,setBusy]=useState(false);
+  const [ytError,setYtError]=useState('');
+  const run=async(action:string,input?:string)=>{setBusy(true);setYtError('');try{await youtubeAction(action,input);}catch(e){setYtError(e instanceof Error?e.message:'Chyba YouTube');}finally{setBusy(false);}};
   const [section,setSection]=useState('general');
   const [displayName,setDisplayName]=useState('Testovací operátor');
   const [compact,setCompact]=useState(true);
   const [confirmation,setConfirmation]=useState('');
-  const [source,setSource]=useState('https://www.youtube.com/watch?v=DEMO');
+  const [source,setSource]=useState(production?'':'https://www.youtube.com/watch?v=DEMO');
   return <div className="lp-page">
     <PageHeading title="Nastavení" description="Účty, připojení a osobní preference rozhraní" />
-    <DemoNotice>Účty a nastavení propojení jsou pouze návrhem UI. Neukládají se hesla ani OAuth tokeny a nepřipojuje se YouTube.</DemoNotice>
+    <DemoNotice>{production?'YouTube: omezený integrační test REST. Ostatní nedokončené sekce jsou náhledy.':'Účty a nastavení propojení jsou pouze návrhem UI. Neukládají se hesla ani OAuth tokeny a nepřipojuje se YouTube.'}</DemoNotice>
     <div className="lp-settings-layout">
       <nav className="lp-settings-menu" aria-label="Kategorie nastavení">
         {[['general','Obecné'],['operators','Operátoři'],['youtube','YouTube a relace'],['appearance','Rozhraní']].map(([key,name])=><button type="button" className={section===key?'is-selected':''} key={key} onClick={()=>{setSection(key);setConfirmation('');}}>{name}</button>)}
@@ -28,7 +32,8 @@ export default function SettingsPage(){
           <InfoRow icon={ShieldCheck} title="Metrobus" detail="Budoucí společný účet" trailing={<Status type="neutral">Nenastaveno</Status>}/>
           <PanelButton disabled>Přidat účet</PanelButton>
         </Surface><Surface title="Osobní profil"><Field label="Zobrazované jméno"><input value={displayName} onChange={e=>setDisplayName(e.target.value)} /></Field><PanelButton onClick={()=>setConfirmation('Jméno bylo změněno pouze v náhledu, bez serverového ukládání.')}>Použít v demo UI</PanelButton>{confirmation&&<p className="lp-local-confirm"><Check size={15}/>{confirmation}</p>}</Surface></>}
-        {section==='youtube'&&<><Surface title="Připojení YouTube" subtitle="Budoucí propojení jednoho kanálu">
+        {section==='youtube'&&production&&<><Surface title="Připojení YouTube" subtitle="OAuth na serveru"><InfoRow icon={Link2} title={trial?.channel??'YouTube účet'} detail={trial?.configured?'Credentials nakonfigurovány':'Credentials nedostupné'} trailing={<Status type={trial?.channel?'good':'neutral'}>{trial?.channel?'Ověřeno':'Neověřeno'}</Status>}/><PanelButton disabled={busy||!trial?.configured} onClick={()=>void run('identify')}>Ověřit kanál</PanelButton></Surface><Surface title="Test příjmu živého chatu"><Field label="Adresa vysílání"><input value={source} onChange={e=>setSource(e.target.value)}/></Field><p className="lp-muted">REST test · nejvýše 10 minut / 60 dotazů · bez OBS a trvalého archivu.</p><p role="status">Stav: {trial?.status??'nedostupný'} {trial?.reason??''} · zprávy: {trial?.messages.length??0}</p><PanelButton primary disabled={busy||!trial?.configured||!source.trim()||['connecting','connected'].includes(trial?.status??'')} onClick={()=>void run('start',source)}>Připojit vysílání</PanelButton><PanelButton disabled={busy||!['connecting','connected'].includes(trial?.status??'')} onClick={()=>void run('stop')}>Ukončit příjem</PanelButton>{ytError&&<p role="alert">{ytError}</p>}</Surface></>}
+        {section==='youtube'&&!production&&<><Surface title="Připojení YouTube" subtitle="Budoucí propojení jednoho kanálu">
           <InfoRow icon={Link2} title="YouTube kanál Metrobus" detail="OAuth není implementován" trailing={<Status type="neutral">Nepřipojeno</Status>}/>
           <PanelButton disabled>Propojit kanál</PanelButton>
         </Surface><Surface title="Ukázkový vstup vysílání">

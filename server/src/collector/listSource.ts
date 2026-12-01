@@ -28,7 +28,7 @@ export function createYouTubeListSource(getAccessToken:AccessTokenProvider,trans
       }catch{ /* non-JSON error response */ }
       const kind:CollectorSourceError['reason']=
         reason==='liveChatEnded'?'ended':reason==='liveChatDisabled'?'disabled':
-        reason==='quotaExceeded'||reason==='rateLimitExceeded'||response.status===429?'quota':
+        reason==='quotaExceeded'||reason==='dailyLimitExceeded'||reason==='rateLimitExceeded'||response.status===429?'quota':
         reason==='forbidden'||response.status===401||response.status===403?'auth':
         response.status===400||response.status===404?'invalid':'transient';
       const retryHeader=response.headers.get('Retry-After');

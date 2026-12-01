@@ -6,6 +6,7 @@ import { registerDevSockets } from './communication/socket.js';
 import { registerOperatorSocket } from './communication/operatorSocket.js';
 import { AuthService } from './auth/service.js';
 import { registerAuthHttp } from './auth/http.js';
+import { ChatTrial, registerChatTrial } from './collector/trial.js';
 import { ProductionRuntime } from './production/runtime.js';
 
 import type {AccessTokenProvider} from './collector/listSource.js';
@@ -34,6 +35,7 @@ export function createApp(db:Database.Database,logLevel='info',options:AppOption
   if(options.publicOrigin) {
     const auth=new AuthService(db);
     registerAuthHttp(app,auth,options.publicOrigin);
+    registerChatTrial(app,auth,options.publicOrigin,new ChatTrial(options.youtubeAccessTokenProvider??null));
     registerOperatorSocket(app,store,processor,auth,options.publicOrigin);
   }
 
