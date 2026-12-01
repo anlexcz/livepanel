@@ -15,7 +15,8 @@ let browser;
 try{
  browser=await chromium.launch({headless:true});
  const page=await browser.newPage({viewport:{width:1920,height:1080}});
- await page.route('**/overlay/assets/live.js',r=>r.fulfill({contentType:'text/javascript',body:''}));
+ let overlaySocket;
+ await page.routeWebSocket('**/ws/overlay',ws=>{overlaySocket=ws;});
  await page.goto('http://127.0.0.1:'+server.address().port+'/overlay/live/index.html');
  await page.evaluate(()=>{
   window.seen=[];
@@ -40,4 +41,22 @@ try{
  await page.waitForFunction(()=>window.seen.includes('11'));
  assert.equal(await page.locator('#stackLayer > article').count(),1);
  console.log('PASS: Chromium rendered every queued CHAT message and canceled stale animation on clear.');
+ const send=(ticker,editorial,featured=null)=>overlaySocket.send(JSON.stringify({type:'OVERLAY',value:{stack:{enabled:false,items:[]},featured:{enabled:!!featured,current:featured},popup:{current:null},ticker,editorial}}));
+ assert.ok(overlaySocket);
+ send({text:'Díky!'},{heading:'Jan Novák',subheading:'Moderátor Metrobusu'});
+ await page.waitForFunction(()=>!document.getElementById('ticker').hidden&&!document.getElementById('editorial').hidden);
+ assert.ok(await page.locator('#ticker').evaluate(el=>el.offsetWidth)<200);
+ assert.equal(await page.locator('#subheading').evaluate(el=>getComputedStyle(el).fontWeight),'400');
+ assert.equal(await page.locator('#heading').evaluate(el=>getComputedStyle(el).fontWeight),'700');
+ assert.ok(await page.locator('#subheading').evaluate(el=>el.offsetTop<document.getElementById('heading').offsetTop));
+ send({text:'Velmi dlouhá informační zpráva '.repeat(20)},{heading:'Jan Novák',subheading:''});
+ await page.waitForFunction(()=>document.getElementById('ticker').textContent.length>100&&document.getElementById('subheading').textContent==='');
+ assert.equal(await page.locator('#ticker').evaluate(el=>el.offsetWidth),620);
+ assert.equal(await page.locator('#subheading').evaluate(el=>el.offsetHeight),10);
+ const featured={messageId:'f',authorDisplayName:'Test',messageTextDisplay:'Testovací komentář',avatarUrl:null,shownAt:new Date().toISOString(),expiresAt:new Date(Date.now()+60000).toISOString()};
+ send(null,{heading:'Jan Novák',subheading:''},featured);
+ await page.waitForFunction(()=>{const e=document.getElementById('editorial'),f=document.getElementById('featuredLayer');return f.offsetHeight>0&&parseFloat(getComputedStyle(e).bottom)>=32+f.offsetHeight+11;});
+ send(null,null);
+ await page.waitForFunction(()=>document.getElementById('editorial').hidden&&document.getElementById('ticker').hidden);
+ console.log('PASS: TICKER intrinsic width, EDITORIAL hierarchy, empty subtitle and dynamic FEATURED spacing.');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
