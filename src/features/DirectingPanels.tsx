@@ -4,7 +4,9 @@ import { Buttons, Empty, PanelButton, Status } from '../components/Ui';
 import { initialEditorial, initialEvents, initialTicker, type EditorialItem, type EventItem, type TickerItem } from '../mock/directing';
 import type { Category, Message } from '../mock/data';
 
+import type { ProductionState, ProductionAction } from '../production/client';
 type Props={
+  production?:boolean; server?:ProductionState; serverReady?:boolean; onCommand?:(action:ProductionAction)=>void;
   messages:Message[]; favorites:Message[]; shownMessages:Message[]; featuredId:string|null; onFeature:(id:string|null)=>void;
   collapsed:Record<Category,boolean>; toggle:(category:Category)=>void;
 };
@@ -17,11 +19,12 @@ function Module({name,status,collapsed,onToggle,children}:{name:Category;status:
     </div>
   </section>;
 }
-export default function DirectingPanels({messages,favorites,shownMessages,featuredId,onFeature,collapsed,toggle}:Props){
+export default function DirectingPanels({production=false,server,serverReady=false,onCommand,messages,favorites,shownMessages,featuredId,onFeature,collapsed,toggle}:Props){
   const [featuredTab,setFeaturedTab]=useState<'favorites'|'shown'>('favorites');
-  const [events,setEvents]=useState<EventItem[]>(initialEvents);
+  const [events,setEvents]=useState<EventItem[]>(production?[]:initialEvents);
   const [activeEvent,setActiveEvent]=useState<EventItem|null>(null);
-  const [eventPaused,setEventPaused]=useState(false);
+  const [demoEventPaused,setEventPaused]=useState(false);
+  const eventPaused=production?!!server?.event.paused:demoEventPaused;
   const [eventTab,setEventTab]=useState<'waiting'|'history'>('waiting');
   const [eventHistory,setEventHistory]=useState<EventItem[]>([]);
   const [recentSave,setRecentSave]=useState<{kind:'ticker'|'editorial';id:string}|null>(null);
@@ -35,9 +38,10 @@ export default function DirectingPanels({messages,favorites,shownMessages,featur
   const [featuredRemaining,setFeaturedRemaining]=useState(0);
   // The browser timer is for this demo only; the server will own production expiry.
   useEffect(()=>{
+    if(production)return;
     if(!featuredId){setFeaturedDeadline(null);setFeaturedRemaining(0);return;}
     const deadline=Date.now()+60000;setFeaturedDeadline(deadline);setFeaturedRemaining(60);
-  },[featuredId]);
+  },[featuredId,production]);
   useEffect(()=>{
     if(featuredDeadline===null)return;
     const interval=window.setInterval(()=>{
@@ -59,7 +63,7 @@ export default function DirectingPanels({messages,favorites,shownMessages,featur
     setActiveEvent(null);
   }
 
-  const [tickerItems,setTickerItems]=useState<TickerItem[]>(initialTicker);
+  const [tickerItems,setTickerItems]=useState<TickerItem[]>(production?[]:initialTicker);
   // Snapshot of the current batch: editing the library affects only future batches.
   const [tickerBatchItems,setTickerBatchItems]=useState<TickerItem[]>([]);
   const [tickerRunning,setTickerRunning]=useState(false);
@@ -91,7 +95,7 @@ export default function DirectingPanels({messages,favorites,shownMessages,featur
       else{setTickerInterval(number);setTickerIntervalCustom(true);}
     }
   }
-  const [editorial,setEditorial]=useState<EditorialItem[]>(initialEditorial);
+  const [editorial,setEditorial]=useState<EditorialItem[]>(production?[]:initialEditorial);
   const [editorialCurrent,setEditorialCurrent]=useState<EditorialItem|null>(null);
   const [editorialEdit,setEditorialEdit]=useState<string|null>(null);
   const [editorialDraft,setEditorialDraft]=useState({heading:'',subheading:''});
@@ -200,8 +204,8 @@ export default function DirectingPanels({messages,favorites,shownMessages,featur
       </div>
       <div className="lp-live-controls">
         <Buttons>
-          <PanelButton onClick={extendFeatured} disabled={!featured}><Clock3 size={15}/> +30 s</PanelButton>
-          <PanelButton danger onClick={()=>onFeature(null)} disabled={!featured}><EyeOff size={15}/> Skrýt</PanelButton>
+          <PanelButton onClick={extendFeatured} disabled={production||!featured}><Clock3 size={15}/> +30 s</PanelButton>
+          <PanelButton danger onClick={()=>onFeature(null)} disabled={production?(!serverReady||!featuredId):!featured}><EyeOff size={15}/> Skrýt</PanelButton>
         </Buttons>
       </div>
       <div className="featured-tabs lp-motion-tabs" data-tab={featuredTab} role="tablist" aria-label="Zásobník FEATURED">
@@ -223,9 +227,9 @@ export default function DirectingPanels({messages,favorites,shownMessages,featur
       </div>
       <div className="lp-live-controls lp-event-controls">
         <Buttons>
-          <PanelButton onClick={()=>setEventPaused(x=>!x)}>{eventPaused?<Play size={15}/>:<Pause size={15}/>} {eventPaused?'Pokračovat':'Pozastavit'}</PanelButton>
-          <PanelButton primary onClick={nextEvent} disabled={eventPaused||!events.length}><Play size={15}/> Odbavit další</PanelButton>
-          <PanelButton onClick={finishEvent} disabled={!activeEvent}><SkipForward size={15}/> Ukončit</PanelButton>
+          <PanelButton disabled={production&&!serverReady} onClick={()=>production?onCommand?.(eventPaused?'event.resume':'event.pause'):setEventPaused(x=>!x)}>{eventPaused?<Play size={15}/>:<Pause size={15}/>} {eventPaused?'Pokračovat':'Pozastavit'}</PanelButton>
+          <PanelButton primary onClick={nextEvent} disabled={production||eventPaused||!events.length}><Play size={15}/> Odbavit další</PanelButton>
+          <PanelButton onClick={finishEvent} disabled={production||!activeEvent}><SkipForward size={15}/> Ukončit</PanelButton>
         </Buttons>
       </div>
       <div className="lp-event-tabs lp-motion-tabs" data-tab={eventTab} role="tablist" aria-label="Zásobník EVENT">
@@ -238,7 +242,7 @@ export default function DirectingPanels({messages,favorites,shownMessages,featur
         </div>)}
         {(eventTab==='waiting'?events:eventHistory).length===0&&<Empty>{eventTab==='waiting'?'Fronta je prázdná.':'Dosud nebyla dokončena žádná událost.'}</Empty>}</div>
       </div>
-      <div className="lp-add-action"><PanelButton onClick={()=>setEvents(list=>[...list,{id:'evt-'+crypto.randomUUID(),type:'Super Sticker',author:'Testovací divák',detail:'Ukázková událost'}])}><Plus size={15}/> Přidat testovací událost</PanelButton></div>
+      {!production&&<div className="lp-add-action"><PanelButton onClick={()=>setEvents(list=>[...list,{id:'evt-'+crypto.randomUUID(),type:'Super Sticker',author:'Testovací divák',detail:'Ukázková událost'}])}><Plus size={15}/> Přidat testovací událost</PanelButton></div>}
     </Module>
     </div>
     <div className="directing-content-column">
@@ -251,9 +255,9 @@ export default function DirectingPanels({messages,favorites,shownMessages,featur
         <p key={tickerCurrent||tickerPhase} className="lp-content-change">{tickerCurrent?tickerCurrentText:'Žádná aktuálně vysílaná zpráva.'}</p>
       </div>
       <div className="lp-ticker-controls"><Buttons>
-        <PanelButton primary onClick={sendTicker} disabled={!tickerItems.some(t=>t.enabled)}><Play size={15}/> {tickerPhase==='idle'?'Spustit dávku':tickerPhase==='between'?'Spustit nyní':'Další zpráva'}</PanelButton>
-        <PanelButton onClick={pauseTicker} disabled={tickerPhase==='idle'}>{tickerRunning?<Pause size={15}/>:<Play size={15}/>} {tickerRunning?'Pozastavit':'Pokračovat'}</PanelButton>
-        <PanelButton onClick={stopTicker}>Zastavit</PanelButton>
+        <PanelButton primary onClick={sendTicker} disabled={production||!tickerItems.some(t=>t.enabled)}><Play size={15}/> {tickerPhase==='idle'?'Spustit dávku':tickerPhase==='between'?'Spustit nyní':'Další zpráva'}</PanelButton>
+        <PanelButton onClick={pauseTicker} disabled={production||tickerPhase==='idle'}>{tickerRunning?<Pause size={15}/>:<Play size={15}/>} {tickerRunning?'Pozastavit':'Pokračovat'}</PanelButton>
+        <PanelButton disabled={production} onClick={stopTicker}>Zastavit</PanelButton>
       </Buttons></div>
       <div className="lp-disclosure-block">
         <button type="button" className="lp-inline-disclosure" aria-expanded={tickerTimingOpen} onClick={()=>setTickerTimingOpen(v=>!v)}>
@@ -264,14 +268,14 @@ export default function DirectingPanels({messages,favorites,shownMessages,featur
           <div className="lp-animated-disclosure-inner">
             <div className="lp-timing-options">
               <label>Délka jedné zprávy</label>
-              <div className="lp-timing-choices">
+              <div className="lp-timing-choices" inert={production}>
                 {[10,20,30].map(value=><button key={value} type="button" className={!tickerDurationCustom&&tickerDuration===value?'selected':''} onClick={()=>{setTickerDuration(value);setTickerDurationCustom(false)}}>{value} s</button>)}
                 <label className={'lp-timing-inline-custom '+(tickerDurationCustom?'selected':'')}>
                   <input type="number" min="1" max="3600" aria-label="Vlastní délka zprávy v sekundách" placeholder="Vlastní" value={tickerDurationInput} onChange={e=>updateCustomTime(e.target.value,'duration')}/><span>s</span>
                 </label>
               </div>
               <label>Interval mezi dávkami</label>
-              <div className="lp-timing-choices">
+              <div className="lp-timing-choices" inert={production}>
                 {[2,5,10].map(value=><button key={value} type="button" className={!tickerIntervalCustom&&tickerInterval===value?'selected':''} onClick={()=>{setTickerInterval(value);setTickerIntervalCustom(false)}}>{value} min</button>)}
                 <label className={'lp-timing-inline-custom '+(tickerIntervalCustom?'selected':'')}>
                   <input type="number" min="1" max="1440" aria-label="Vlastní interval mezi dávkami v minutách" placeholder="Vlastní" value={tickerIntervalInput} onChange={e=>updateCustomTime(e.target.value,'interval')}/><span>min</span>
@@ -306,7 +310,7 @@ export default function DirectingPanels({messages,favorites,shownMessages,featur
                 onChange={e=>setTickerDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();saveTicker()}else if(e.key==='Escape')setTickerEdit(null)}}/>
               <div className="lp-row-actions"><button type="button" className="lp-icon-action" title="Přidat (Enter)" aria-label="Přidat zprávu" disabled={!tickerDraft.trim()} onClick={saveTicker}><Check size={17}/></button><button type="button" className="lp-icon-action" title="Zrušit (Esc)" aria-label="Zrušit přidání" onClick={()=>setTickerEdit(null)}><X size={17}/></button></div>
             </div>}
-            <div className="lp-add-action"><PanelButton onClick={()=>startTickerEdit()}><Plus size={15}/> Přidat zprávu</PanelButton></div>
+            <div className="lp-add-action"><PanelButton disabled={production} onClick={()=>startTickerEdit()}><Plus size={15}/> Přidat zprávu</PanelButton></div>
           </div>
         </div>
       </div>
@@ -317,7 +321,7 @@ export default function DirectingPanels({messages,favorites,shownMessages,featur
         <div className="lp-editorial-status-copy" key={editorialCurrent?.id||'editorial-empty'}>
           {editorialCurrent?<><strong>{editorialCurrent.heading}</strong><span>{editorialCurrent.subheading}</span></>:<span className="lp-editorial-empty">Momentálně není zobrazen žádný titulek.</span>}
         </div>
-        <button type="button" className="lp-icon-action lp-editorial-quick-hide" title="Skrýt aktivní titulek" aria-label="Skrýt aktivní titulek" disabled={!editorialCurrent} onClick={hideEditorial}><EyeOff size={18}/></button>
+        <button type="button" className="lp-icon-action lp-editorial-quick-hide" title="Skrýt aktivní titulek" aria-label="Skrýt aktivní titulek" disabled={production?(!serverReady||!server?.editorial.itemId):!editorialCurrent} onClick={()=>production?onCommand?.('editorial.hide'):hideEditorial()}><EyeOff size={18}/></button>
       </div>
       <div className="lp-disclosure-block">
         <button type="button" className="lp-inline-disclosure" aria-expanded={showEditorialLibrary} onClick={()=>setShowEditorialLibrary(v=>!v)}>
@@ -349,7 +353,7 @@ export default function DirectingPanels({messages,favorites,shownMessages,featur
               </div>
               <div className="lp-row-actions"><button type="button" className="lp-icon-action" title="Přidat (Enter)" aria-label="Přidat titulek" disabled={!editorialDraft.heading.trim()} onClick={saveEditorial}><Check size={17}/></button><button type="button" className="lp-icon-action" title="Zrušit (Esc)" aria-label="Zrušit přidání titulku" onClick={()=>setEditorialEdit(null)}><X size={17}/></button></div>
             </div>}
-            <div className="lp-add-action"><PanelButton onClick={()=>startEditorialEdit()}><Plus size={15}/> Přidat titulek</PanelButton></div>
+            <div className="lp-add-action"><PanelButton disabled={production} onClick={()=>startEditorialEdit()}><Plus size={15}/> Přidat titulek</PanelButton></div>
           </div>
         </div>
       </div>

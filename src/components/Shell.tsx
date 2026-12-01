@@ -22,7 +22,7 @@ const sections: { id: Section; name: string; icon: typeof Radio }[] = [
   { id: 'settings', name: 'Nastavení', icon: Settings },
 ];
 const sceneActive = (section: Section) => section === 'intro' || section === 'break' || section === 'outro';
-export default function Shell({ children, production = false }: { children: (section: Section) => ReactNode; production?: boolean }) {
+export default function Shell({ children, production = false, account }: { children: (section: Section) => ReactNode; production?: boolean; account?:ReactNode }) {
   const [section,setSection]=useState<Section>('live');
   const [open,setOpen]=useState(false);
   const [pending,setPending]=useState<Section|null>(null);
@@ -74,7 +74,7 @@ export default function Shell({ children, production = false }: { children: (sec
     </nav>
     <header className="topbar">
       <button type="button" className="mobile-menu icon-button" aria-label="Otevřít navigaci" onClick={()=>setOpen(true)}><Menu size={22}/></button>
-      <span className="brand"><span className="brand-mark"><img className="brand-logo" src="/livepanel/assets/metrobus-mark-white.png" alt="Metrobus"/></span><span className="brand-title"><span className="brand-live">LIVE</span><span className="brand-panel">PANEL</span></span></span>
+      <span className="brand"><span className="brand-mark"><img className="brand-logo" src={`${import.meta.env.BASE_URL}assets/metrobus-mark-white.png`} alt="Metrobus"/></span><span className="brand-title"><span className="brand-live">LIVE</span><span className="brand-panel">PANEL</span></span></span>
       <span className="top-spacer"/>
       <div className="status-strip" aria-label={production?'Stav rozpracované serverové režie':'Ukázkové provozní stavy'}>
         {production ? <>
@@ -87,6 +87,7 @@ export default function Shell({ children, production = false }: { children: (sec
           <span title="OBS: nepřipojeno"><Clapperboard size={16} className="state-error"/><span>OBS offline</span></span>
         </>}
       </div>
+      {production&&account}
       {!production&&<button type="button" className="operators" title="Testovací operátor, žádné reálné připojení"><Users size={18}/><span>1</span></button>}
     </header>
     <main className="main-content">{children(section)}</main>

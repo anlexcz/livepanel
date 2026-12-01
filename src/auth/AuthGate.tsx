@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { authClient, AuthRequestError, type DeviceSession, type OperatorIdentity } from './client';
 
 type Status = 'checking' | 'anonymous' | 'authenticated' | 'unavailable';
-type AuthGateProps = { children: (identity: OperatorIdentity, logout: () => Promise<void>) => ReactNode };
+type AuthGateProps = { children: (identity: OperatorIdentity, logout: () => Promise<void>, account:ReactNode) => ReactNode };
 const unavailableText = 'Nepodařilo se ověřit přihlášení. Zkontroluj připojení k serveru.';
 
 export default function AuthGate({ children }: AuthGateProps) {
@@ -124,9 +124,7 @@ export default function AuthGate({ children }: AuthGateProps) {
   </form></main>;
   if(!identity) return null;
 
-  return <div className="lp-authenticated">
-    <div className="lp-auth-identity" aria-label="Přihlášený operátor">
-      <strong>{identity.username}</strong>
+  const account=<details className="lp-account-menu"><summary>{identity.username}</summary><div className="lp-auth-identity" aria-label="Přihlášený operátor">
       {identity.shared&&<span>sdílený účet</span>}
       <button type="button" disabled={busy} onClick={()=>void logout()}>Odhlásit</button>
       <button type="button" disabled={busy} onClick={()=>void listSessions()}>Zařízení</button>
@@ -135,13 +133,14 @@ export default function AuthGate({ children }: AuthGateProps) {
         <label>Nové heslo<input type="password" autoComplete="new-password" required minLength={12} maxLength={256} value={nextPassword} onChange={event=>setNextPassword(event.target.value)}/></label>
         <button type="submit" disabled={busy}>Uložit nové heslo</button>
       </form></details>
-    </div>
+    </div></details>;
+  return <div className="lp-authenticated">
     {message&&<p role="alert" className="lp-auth-global-message">{message}</p>}
     {sessions&&<section className="lp-auth-sessions" aria-label="Přihlášená zařízení"><h2>Aktivní relace</h2>
       {sessions.map(item=><div key={item.id}><span>{item.id===identity.sessionId?'Toto zařízení':'Jiné zařízení'} · {new Date(item.createdAtMs).toLocaleString('cs-CZ')}</span>
         <button type="button" disabled={busy} onClick={()=>void revoke(item.id)}>Odhlásit</button></div>)}
       <button type="button" onClick={()=>setSessions(null)}>Zavřít</button>
     </section>}
-    {children(identity,logout)}
+    {children(identity,logout,account)}
   </div>;
 }
