@@ -79,7 +79,7 @@ export default function Shell({ children, production = false, account, collector
       <div className="status-strip" aria-label={production?'Stav rozpracované serverové režie':'Ukázkové provozní stavy'}>
         {production ? <>
           <span title="Stav WebSocket připojení se zobrazuje v Živé režii"><Radio size={16} className="state-warn"/><span>SERVER BETA</span></span>
-          <span title="Omezený REST test Collectoru"><Activity size={16} className={collectorStatus==='connected'?'state-ok':collectorStatus==='connecting'?'state-warn':'state-error'}/><span>Collector {collectorStatus==='connected'?'TEST online':collectorStatus==='connecting'?'připojuji':'offline'}</span></span>
+          <span title="YouTube Collector"><Activity size={16} className={collectorStatus==='connected'?'state-ok':['connecting','fallback','waiting','reconnecting'].includes(collectorStatus??'')?'state-warn':'state-error'}/><span>Collector {collectorStatus==='connected'?'online':collectorStatus==='fallback'?'záložní režim':collectorStatus==='waiting'?'čeká':collectorStatus==='connecting'||collectorStatus==='reconnecting'?'připojuji':'offline'}</span></span>
           <span title="OBS overlay dosud není implementován"><Clapperboard size={16} className="state-error"/><span>OBS offline</span></span>
         </> : <>
           <span title="Relace: demo"><Radio size={16} className="state-ok"/><span>DEMO</span></span>

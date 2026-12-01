@@ -13,6 +13,8 @@ export type CollectorOptions={
   stream:StreamSource;
   list:ListSource;
   onMessage:(delivery:DeliveredMessage)=>Promise<void>|void;
+  loadCheckpoint?:(method:CollectorMethod)=>string|undefined;
+  saveCheckpoint?:(method:CollectorMethod,token:string)=>void;
   onStatus?:(status:CollectorDiagnostics)=>void;
   clock?:()=>number;
   delay?:(ms:number,signal:AbortSignal)=>Promise<void>;
@@ -86,8 +88,8 @@ export class YouTubeCollector {
     const retryPolls=Math.max(1,this.options.fallbackPollsBeforeRetry??12);
     let method:CollectorMethod='streamList';
     let failures=0;
-    let streamToken:string|undefined;
-    let listToken:string|undefined;
+    let streamToken=this.options.loadCheckpoint?.('streamList');
+    let listToken=this.options.loadCheckpoint?.('list');
     // Each API method retains its own token. Transferability is not assumed.
     while(!signal.aborted) {
       if(method==='streamList') {
@@ -98,7 +100,7 @@ export class YouTubeCollector {
             if(signal.aborted)return;
             this.report({status:'streaming',method,reason:null});
             await this.ingest(batch,liveChatId,initial,signal);
-            if(safeToken(batch.nextPageToken))streamToken=batch.nextPageToken;
+            if(safeToken(batch.nextPageToken)){this.options.saveCheckpoint?.('streamList',batch.nextPageToken);streamToken=batch.nextPageToken;}
             initial=false;
             failures=0;
             if(batch.offlineAt)throw new Error('YOUTUBE_CHAT_ENDED');
@@ -116,7 +118,7 @@ export class YouTubeCollector {
           }
           failures++;
           this.report({status:'reconnecting',method,reason:categorized.reason,reconnectCount:this.current.reconnectCount+1});
-          if(failures>=threshold){method='list';listToken=undefined;continue;}
+          if(failures>=threshold){method='list';continue;}
           await pause(Math.min(30000,1000*2**Math.min(failures-1,5)),signal);
         }
       }else{
@@ -128,7 +130,7 @@ export class YouTubeCollector {
             const batch=await this.options.list({liveChatId,pageToken:listToken,signal});
             if(signal.aborted)return;
             await this.ingest(batch,liveChatId,initial,signal);
-            if(safeToken(batch.nextPageToken))listToken=batch.nextPageToken;
+            if(safeToken(batch.nextPageToken)){this.options.saveCheckpoint?.('list',batch.nextPageToken);listToken=batch.nextPageToken;}
             initial=false;
             polls++;
             if(batch.offlineAt){this.report({status:'error',method:'list',reason:'ended'});return;}
@@ -137,7 +139,7 @@ export class YouTubeCollector {
             await pause(interval,signal);
           }
           if(signal.aborted)return;
-          method='streamList';failures=0;streamToken=undefined;
+          method='streamList';failures=0;
         }catch(raw){
           if(signal.aborted)return;
           const err=classifyError(raw);

@@ -42,6 +42,19 @@ const migrations: Migration[] = [
     CREATE INDEX login_sessions_user ON login_sessions(user_id);
     CREATE INDEX login_sessions_expires ON login_sessions(expires_at_ms);
   ` },
+  { id: '005_collector', sql: `
+    CREATE TABLE collector_messages (
+      live_chat_id TEXT NOT NULL, external_id TEXT NOT NULL, video_id TEXT NOT NULL,
+      payload TEXT NOT NULL CHECK(json_valid(payload)), received_at_ms INTEGER NOT NULL,
+      recovered INTEGER NOT NULL CHECK(recovered IN (0,1)),
+      PRIMARY KEY(live_chat_id,external_id)
+    ) STRICT;
+    CREATE INDEX collector_messages_video ON collector_messages(video_id,received_at_ms);
+    CREATE TABLE collector_checkpoints (
+      live_chat_id TEXT NOT NULL, method TEXT NOT NULL, token TEXT NOT NULL,
+      PRIMARY KEY(live_chat_id,method)
+    ) STRICT;
+  ` },
 ];
 
 export function migrate(db: Database.Database): void {

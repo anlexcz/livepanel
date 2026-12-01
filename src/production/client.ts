@@ -13,7 +13,9 @@ export type ProductionSnapshot = {
   streamId:string|null;revision:number;state:ProductionState;updatedAtMs:number;
 };
 export type ConnectionStatus = 'connecting'|'connected'|'reconnecting'|'disconnected';
+import type {ChatTrialState} from './youtube';
 export type ProductionView = {
+  youtube?:ChatTrialState|null;
   status:ConnectionStatus; snapshot:ProductionSnapshot|null; pending:boolean;notice:string|null;
 };
 export type ProductionAction =
@@ -114,7 +116,7 @@ export class ProductionClient {
     if(this.stopped||epoch!==this.epoch)return;
     this.socket=null;
     const delay=Math.min(8000,500*2**Math.min(this.retries++,4));
-    this.publish({status:'reconnecting',snapshot:null});
+    this.publish({status:'reconnecting',snapshot:null,youtube:null});
     this.reconnectTimer=setTimeout(()=>{this.reconnectTimer=null;this.connect();},delay);
   }
   private resync(reason:string):void {
@@ -143,6 +145,7 @@ export class ProductionClient {
       return;
     }
     if(this.awaitingSnapshot)return; // Never apply updates until authoritative snapshot.
+    if(raw.type==='YOUTUBE'){if(record(raw.value)&&Array.isArray(raw.value.messages))this.publish({youtube:raw.value as unknown as ChatTrialState});return;}
     if(raw.type==='RESULT') {
       if(typeof raw.commandId!=='string')return;
       const pending=this.pending.get(raw.commandId);

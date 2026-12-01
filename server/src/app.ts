@@ -35,8 +35,10 @@ export function createApp(db:Database.Database,logLevel='info',options:AppOption
   if(options.publicOrigin) {
     const auth=new AuthService(db);
     registerAuthHttp(app,auth,options.publicOrigin);
-    registerChatTrial(app,auth,options.publicOrigin,new ChatTrial(options.youtubeAccessTokenProvider??null));
-    registerOperatorSocket(app,store,processor,auth,options.publicOrigin);
+    const youtube=new ChatTrial(options.youtubeAccessTokenProvider??null,db,store,processor);
+    registerChatTrial(app,auth,options.publicOrigin,youtube);
+    registerOperatorSocket(app,store,processor,auth,options.publicOrigin,youtube);
+    youtube.resume();
   }
 
   app.setNotFoundHandler((_request,reply)=>{reply.code(404).send({error:'not_found'});});
