@@ -54,7 +54,7 @@ export function registerOperatorSocket(app:FastifyInstance,store:ProductionStore
   },30_000);
   recheck.unref();
   app.server.on('upgrade',onUpgrade);
-  app.addHook('onClose',async()=>{
+  app.addHook('preClose',async()=>{
     clearInterval(recheck);
     unsubscribe();unsubscribeYoutube?.();
     app.server.off('upgrade',onUpgrade);

@@ -82,7 +82,7 @@ export class ProductionClient {
     this.failPending('DISCONNECTED');
     const socket=this.socket;this.socket=null;
     if(socket) {socket.onclose=null;socket.onerror=null;socket.onmessage=null;socket.close();}
-    this.publish({status:'disconnected',snapshot:null,notice:null});
+    this.publish({status:'disconnected',snapshot:null,notice:null,youtube:null});
   }
   private failPending(code:string):void {
     for(const [id,request] of this.pending) {
@@ -96,7 +96,7 @@ export class ProductionClient {
     if(this.stopped)return;
     this.awaitingSnapshot=true;
     const currentEpoch=++this.epoch;
-    this.publish({status:this.retries?'reconnecting':'connecting',snapshot:null});
+    this.publish({status:this.retries?'reconnecting':'connecting',snapshot:null,youtube:null});
     let ws:WebSocket;
     try {ws=new WebSocket(this.url);} catch {this.scheduleReconnect(currentEpoch);return;}
     this.socket=ws;

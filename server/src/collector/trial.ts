@@ -33,7 +33,7 @@ export class ChatTrial {
   const rows=this.videoId?this.db.prepare('SELECT payload FROM collector_messages WHERE video_id=? ORDER BY received_at_ms DESC,rowid DESC LIMIT 200').all(this.videoId) as {payload:string}[]:[];
   const messages=rows.reverse().map(x=>JSON.parse(x.payload) as NormalizedMessage).filter(x=>x.kind==='chat');
   return {configured:!!this.token,channel:this.channel,status:this.status,videoId:this.videoId,reason:this.reason,
-   lastSuccess:this.diagnostics?.lastSuccessfulAtMs??null,method:this.diagnostics?.method??null,messages};
+   lastSuccess:this.diagnostics?.lastSuccessfulAtMs??null,method:this.diagnostics?.method??null,diagnostics:this.diagnostics,messages};
  }
  async identify(){
   if(!this.token)return null;if(this.channel)return this.channel;
@@ -101,7 +101,7 @@ export class ChatTrial {
  private finish(){this.processor.execute({type:'COMMAND',commandId:randomUUID(),action:'session.stop',payload:{}});this.status='stopped';this.reason='ended';this.videoId=null;}
 }
 export function registerChatTrial(app:FastifyInstance,auth:AuthService,origin:string,trial:ChatTrial){
-  app.addHook('onClose',async()=>trial.close());
+  app.addHook('preClose',async()=>trial.close());
   app.get('/api/auth/youtube/status',async(req,reply)=>{
     reply.header('Cache-Control','no-store');
     if(!auth.authenticate(cookieToken(req.headers.cookie)))return reply.code(401).send({error:'unauthorized'});
