@@ -79,7 +79,7 @@ export class ChatTrial {
     await abortableDelay(60000,signal);continue;
    }
    const collector=new YouTubeCollector({
-    stream:createYouTubeStreamSource(this.token!,this.transport),
+    stream:createYouTubeStreamSource(this.token!),
     list:createYouTubeListSource(this.token!,(url,init)=>this.transport(url,{...init,signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])})),
     loadCheckpoint:method=>(this.db.prepare('SELECT token FROM collector_checkpoints WHERE live_chat_id=? AND method=?').get(chat,method) as {token:string}|undefined)?.token,
     saveCheckpoint:(method,token)=>{this.db.prepare('INSERT INTO collector_checkpoints VALUES(?,?,?) ON CONFLICT(live_chat_id,method) DO UPDATE SET token=excluded.token').run(chat,method,token);},
