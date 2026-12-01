@@ -55,6 +55,10 @@ const migrations: Migration[] = [
       PRIMARY KEY(live_chat_id,method)
     ) STRICT;
   ` },
+  { id: '006_chat_editorial_flags', sql: `
+    ALTER TABLE collector_messages ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0 CHECK(favorite IN (0,1));
+    ALTER TABLE collector_messages ADD COLUMN featured_shown INTEGER NOT NULL DEFAULT 0 CHECK(featured_shown IN (0,1));
+  ` },
 ];
 
 export function migrate(db: Database.Database): void {

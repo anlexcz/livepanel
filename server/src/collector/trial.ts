@@ -30,10 +30,17 @@ export class ChatTrial {
  subscribe(fn:()=>void){this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};}
  private emit(){for(const fn of this.listeners){try{fn();}catch{}}}
  snapshot(){
-  const rows=this.videoId?this.db.prepare('SELECT payload FROM collector_messages WHERE video_id=? ORDER BY received_at_ms DESC,rowid DESC LIMIT 200').all(this.videoId) as {payload:string}[]:[];
-  const messages=rows.reverse().map(x=>JSON.parse(x.payload) as NormalizedMessage).filter(x=>x.kind==='chat');
+  const rows=this.videoId?this.db.prepare('SELECT payload,favorite,featured_shown FROM collector_messages WHERE video_id=? AND json_extract(payload,'$.kind')='chat' ORDER BY received_at_ms DESC,rowid DESC LIMIT 200').all(this.videoId) as {payload:string;favorite:number;featured_shown:number}[]:[];
+  const messages=rows.reverse().map(x=>({...JSON.parse(x.payload) as NormalizedMessage,favorite:x.favorite===1,featuredShown:x.featured_shown===1})).filter(x=>x.kind==='chat');
   return {configured:!!this.token,channel:this.channel,status:this.status,videoId:this.videoId,reason:this.reason,
    lastSuccess:this.diagnostics?.lastSuccessfulAtMs??null,method:this.diagnostics?.method??null,diagnostics:this.diagnostics,messages};
+ }
+ setFavorite(id:string,value:boolean):boolean{
+  const video=this.store.read().streamId;
+  if(!video||video!==this.videoId)return false;
+  const result=this.db.prepare("UPDATE collector_messages SET favorite=? WHERE video_id=? AND external_id=? AND json_extract(payload,'$.kind')='chat'").run(value?1:0,video,id);
+  if(!result.changes)return false;
+  this.emit();return true;
  }
  async identify(){
   if(!this.token)return null;if(this.channel)return this.channel;
@@ -121,6 +128,15 @@ export function registerChatTrial(app:FastifyInstance,auth:AuthService,origin:st
     if(typeof input!=='string'||input.length>2048||!input.trim())return reply.code(400).send({error:'invalid_input'});
     if(!trial.start(input))return reply.code(409).send({error:'collector_unavailable_or_running'});
     return reply.code(202).send(trial.snapshot());
+  });
+  app.post('/api/auth/youtube/favorite',async(req,reply)=>{
+    reply.header('Cache-Control','no-store');
+    if(req.headers.origin!==origin)return reply.code(403).send({error:'forbidden'});
+    if(!auth.authenticate(cookieToken(req.headers.cookie)))return reply.code(401).send({error:'unauthorized'});
+    const body=req.body as {id?:unknown;favorite?:unknown}|null;
+    if(typeof body?.id!=='string'||body.id.length>256||typeof body.favorite!=='boolean')return reply.code(400).send({error:'invalid_input'});
+    if(!trial.setFavorite(body.id,body.favorite))return reply.code(409).send({error:'message_unavailable'});
+    return {ok:true};
   });
   app.post('/api/auth/youtube/stop',async(req,reply)=>{
     reply.header('Cache-Control','no-store');
