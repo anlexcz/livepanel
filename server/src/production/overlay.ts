@@ -18,6 +18,7 @@ export function registerOverlay(app:FastifyInstance,db:Database.Database,store:P
  let operatorSignature='';
  let closing=false;
  const pendingChat=new ChatDisplayQueue<NormalizedMessage>();
+ let stackReset=0;
  let chat:ReturnType<typeof graphicMessage>[]=[];
  let stream:string|null=null;
  let signature='';
@@ -26,7 +27,7 @@ export function registerOverlay(app:FastifyInstance,db:Database.Database,store:P
  const readMessage=(video:string,id:string)=>{const row=db.prepare("SELECT payload FROM collector_messages WHERE video_id=? AND external_id=? AND json_extract(payload,'$.kind')='chat'").get(video,id) as {payload:string}|undefined;return row?JSON.parse(row.payload) as NormalizedMessage:null;};
  function snapshot(){
   const {streamId,state}=store.read(),now=Date.now();
-  if(stream!==streamId){stream=streamId;chat=[];pendingChat.clear();featureId=null;featureStart=0;}
+  if(stream!==streamId){stream=streamId;chat=[];pendingChat.clear();stackReset++;featureId=null;featureStart=0;}
   engine.sync(streamId);engine.tick(clients.size>0);
   const graphics=engine.view(clients.size>0),out=engine.output();
   chat=chat.filter(m=>Date.parse(m.expiresAt)>now);
@@ -38,7 +39,7 @@ export function registerOverlay(app:FastifyInstance,db:Database.Database,store:P
    if(m){if(featureId!==m.externalId){featureId=m.externalId;featureStart=now;}
     current=graphicMessage(m,featureStart,state.featured.expiresAtMs);}
   }else featureId=null;
-  return {stack:{enabled:!!streamId&&graphics.visible.chat,hardHidden:false,items:!graphics.visible.chat?[]:chat},featured:{enabled:!!streamId&&graphics.visible.featured,current:graphics.visible.featured?current:null},popup:{current:out.event?{...graphicMessage(out.event.message,out.event.until-8000,out.event.until),jobId:out.event.message.externalId,popupKind:out.event.message.amount?'money':'membership',typeLabel:out.event.message.subtype}:null},ticker:out.ticker,editorial:out.editorial};
+  return {stack:{enabled:!!streamId&&graphics.visible.chat,hardHidden:false,reset:stackReset,items:!graphics.visible.chat?[]:chat},featured:{enabled:!!streamId&&graphics.visible.featured,current:graphics.visible.featured?current:null},popup:{current:out.event?{...graphicMessage(out.event.message,out.event.until-8000,out.event.until),jobId:out.event.message.externalId,popupKind:out.event.message.amount?'money':'membership',typeLabel:out.event.message.subtype}:null},ticker:out.ticker,editorial:out.editorial};
  }
  function publish(force=false){
   if(closing)return;
@@ -69,12 +70,12 @@ export function registerOverlay(app:FastifyInstance,db:Database.Database,store:P
  app.server.on('upgrade',upgrade);
  const heartbeat=setInterval(()=>{for(const ws of clients){if(!alive.has(ws)){ws.terminate();continue;}alive.delete(ws);if(ws.readyState===WebSocket.OPEN)ws.ping();}},30000);heartbeat.unref();
  app.addHook('preClose',async()=>{closing=true;clearInterval(heartbeat);if(timer)clearTimeout(timer);unsubscribe();app.server.off('upgrade',upgrade);for(const ws of clients)ws.terminate();await new Promise<void>(resolve=>wss.close(()=>resolve()));});
- return {connected:()=>clients.size>0,view:()=>engine.view(clients.size>0),subscribe(fn:()=>void){notify=fn;},command(action:string,p:Record<string,unknown>){engine.sync(store.read().streamId);engine.command(action,p,clients.size>0);if(action==='chat.clear'||(action==='visibility'&&p.category==='chat'&&p.value===false)){chat=[];pendingChat.clear();}if(action==='chat.pause'&&p.value===true)pendingChat.clear();publish();},ingest(m:NormalizedMessage,recovered:boolean){
+ return {connected:()=>clients.size>0,view:()=>engine.view(clients.size>0),subscribe(fn:()=>void){notify=fn;},command(action:string,p:Record<string,unknown>){engine.sync(store.read().streamId);engine.command(action,p,clients.size>0);if(action==='chat.clear'||(action==='visibility'&&p.category==='chat'&&p.value===false)){chat=[];pendingChat.clear();stackReset++;}if(action==='chat.pause'&&p.value===true)pendingChat.clear();publish();},ingest(m:NormalizedMessage,recovered:boolean){
   engine.sync(store.read().streamId);if(m.kind==='event'){engine.ingest(m,recovered);publish();return;}
-  if(m.kind==='moderation'&&m.targetMessageId){chat=chat.filter(x=>x.messageId!==m.targetMessageId);pendingChat.remove(m.targetMessageId);publish();return;}
+  if(m.kind==='moderation'&&m.targetMessageId){chat=chat.filter(x=>x.messageId!==m.targetMessageId);pendingChat.remove(m.targetMessageId);stackReset++;publish();return;}
   if(recovered||m.kind!=='chat'||!clients.size)return;
   const s=store.read();if(!s.streamId||engine.view(clients.size>0).chatPaused||!engine.view(clients.size>0).visible.chat)return;
-  if(stream!==s.streamId){stream=s.streamId;chat=[];pendingChat.clear();}
+  if(stream!==s.streamId){stream=s.streamId;chat=[];pendingChat.clear();stackReset++;}
   pendingChat.push(m);publish();
  }};
 }

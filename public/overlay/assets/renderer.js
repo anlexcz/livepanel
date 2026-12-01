@@ -14,7 +14,8 @@
   const POPUP_ENTER_DURATION_MS = 240;
   const STACK_TOP_BOUNDARY_RATIO = 0.45;
   let stackAnimationRunning = false;
-  let pendingStackItems = null;
+  let pendingStackFrames = [];
+  let stackReset = null;
   let stackGeneration = 0;
   let stackTarget = [];
   let stackMeasureCard = null;
@@ -448,14 +449,18 @@
 
   function renderStack(stackState) {
     const rawItems = !stackState.enabled || stackState.hardHidden ? [] : stackState.items;
-    if (!rawItems.length) {
-      stackGeneration++; stackAnimationRunning=false; pendingStackItems=null; stackTarget=[];
-      stackLayer.replaceChildren(); return;
+    if (!rawItems.length || stackState.reset !== stackReset) {
+      stackReset=stackState.reset;
+      stackGeneration++; stackAnimationRunning=false; pendingStackFrames=[]; stackTarget=[];
+      stackLayer.replaceChildren();
+      if(!rawItems.length)return;
     }
     const fitted=fitStackItemsToRegion(rawItems);
     if(sameMessageOrder(fitted,stackTarget))return;
     stackTarget=fitted;
-    pendingStackItems = fitted;
+    pendingStackFrames.push(fitted);
+    // Browser stalls must not build an unbounded animation backlog.
+    if(pendingStackFrames.length>20)pendingStackFrames.shift();
     if (stackAnimationRunning) {
       return;
     }
@@ -604,12 +609,11 @@
   }
 
   function flushStackTransition() {
-    if (!pendingStackItems) {
+    if (!pendingStackFrames.length) {
       return;
     }
 
-    const items = pendingStackItems;
-    pendingStackItems = null;
+    const items = pendingStackFrames.shift();
     stackAnimationRunning = true;
     const generation=stackGeneration;
 
@@ -650,9 +654,7 @@
           window.setTimeout(() => card.classList.remove("entering"), 180);
         });
         stackAnimationRunning = false;
-        if (pendingStackItems && !sameMessageOrder(items, pendingStackItems)) {
-          flushStackTransition();
-        }
+        if (pendingStackFrames.length) flushStackTransition();
       }, MOVE_DURATION_MS);
     };
 
