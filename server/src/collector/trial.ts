@@ -98,7 +98,7 @@ export class ChatTrial {
    this.status='error';this.reason=reason;return;
   }
  }
- private finish(){this.processor.execute({type:'COMMAND',commandId:randomUUID(),action:'session.stop',payload:{}});this.status='stopped';this.reason='ended';}
+ private finish(){this.processor.execute({type:'COMMAND',commandId:randomUUID(),action:'session.stop',payload:{}});this.status='stopped';this.reason='ended';this.videoId=null;}
 }
 export function registerChatTrial(app:FastifyInstance,auth:AuthService,origin:string,trial:ChatTrial){
   app.addHook('onClose',async()=>trial.close());
