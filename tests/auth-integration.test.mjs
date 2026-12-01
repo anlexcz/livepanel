@@ -33,7 +33,9 @@ test('authenticated build renders server state rather than mock directing',()=>{
   const app=source('src/App.tsx');
   assert.match(app,/if\(production\)return \[\]/);
   assert.match(app,/client\?\.send\(name,payload\)/);
-  assert.match(app,/chat\.setMode/);
+  assert.match(app,/graphic\('chat\.pause'/);
+  assert.match(app,/graphic\('visibility',\{category:'chat'/);
+  assert.match(app,/graphic\('chat\.clear'/);
   assert.match(app,/<Directing production=\{production\}/);
   const panels=source('src/features/DirectingPanels.tsx');
   assert.match(panels,/production\?\[\]:initialEvents/);

@@ -59,6 +59,9 @@ const migrations: Migration[] = [
     ALTER TABLE collector_messages ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0 CHECK(favorite IN (0,1));
     ALTER TABLE collector_messages ADD COLUMN featured_shown INTEGER NOT NULL DEFAULT 0 CHECK(featured_shown IN (0,1));
   ` },
+  { id: '007_graphics_state', sql: `
+    CREATE TABLE graphics_state (id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL CHECK(json_valid(payload))) STRICT;
+  ` },
 ];
 
 export function migrate(db: Database.Database): void {
