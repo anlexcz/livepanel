@@ -74,7 +74,7 @@ export default function Shell({ children, production = false, account }: { child
     </nav>
     <header className="topbar">
       <button type="button" className="mobile-menu icon-button" aria-label="Otevřít navigaci" onClick={()=>setOpen(true)}><Menu size={22}/></button>
-      <span className="brand"><span className="brand-mark"><img className="brand-logo" src={`${import.meta.env.BASE_URL}assets/metrobus-mark-white.png`} alt="Metrobus"/></span><span className="brand-title"><span className="brand-live">LIVE</span><span className="brand-panel">PANEL</span></span></span>
+      <span className="brand"><span className="brand-mark"><img className="brand-logo" src={`${import.meta.env.BASE_URL}assets/metrobus-mark.png`} alt="Metrobus"/></span><span className="brand-title"><span className="brand-live">LIVE</span><span className="brand-panel">PANEL</span></span></span>
       <span className="top-spacer"/>
       <div className="status-strip" aria-label={production?'Stav rozpracované serverové režie':'Ukázkové provozní stavy'}>
         {production ? <>

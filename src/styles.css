@@ -443,3 +443,6 @@ body{background:var(--lp-bg)}
 .message:hover,.message:focus-within{background:#222a2f}
 .message-actions{align-self:center}
 @media(prefers-reduced-motion:reduce){.message:hover,.message:focus-within{transition:none}}
+
+/* Cropped Metrobus mark: no artificial enlargement. */
+.brand-mark{width:32px;height:40px}.brand-logo{width:32px;height:32px;transform:none}@media(max-width:430px){.brand-mark,.brand-logo{width:26px;height:26px}}
