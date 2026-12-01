@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {openDatabase} from '../src/db/database.js';
+import {ChatDisplayQueue} from '../src/production/chatDisplayQueue.js';
 import {GraphicsEngine} from '../src/production/graphics.js';
 import {registerOverlay} from '../src/production/overlay.js';
 import {ProductionStore} from '../src/production/store.js';
@@ -70,4 +71,32 @@ test('graphics HTTP endpoint rejects anonymous and cross-origin requests',{timeo
  assert.equal((await app.inject({...req,headers:{origin:'https://other.invalid'}})).statusCode,403);
  assert.equal((await app.inject({...req,headers:{origin:'https://panel.metrobus.cz'}})).statusCode,401);
  }finally{await app.close();db.close();}
+});
+
+test('CHAT burst is paced FIFO without skipping and clear discards pending messages',()=>{
+ const q=new ChatDisplayQueue<{externalId:string}>();
+ for(let i=1;i<=6;i++)q.push({externalId:String(i)});
+ const seen:string[]=[];
+ for(let now=1000;now<=3500;now+=500){const next=q.take(now);assert.ok(next);seen.push(next.externalId);assert.equal(q.take(now+499),undefined);}
+ assert.deepEqual(seen,['1','2','3','4','5','6']);assert.equal(q.deadline(),Infinity);
+ q.push({externalId:'old'});q.clear();assert.equal(q.take(4000),undefined);
+});
+test('CHAT bounded queue drops oldest waiting items only when overloaded',()=>{
+ const q=new ChatDisplayQueue<{externalId:string}>(500,3);
+ for(let i=1;i<=5;i++)q.push({externalId:String(i)});
+ q.remove('4');assert.equal(q.take(1000)?.externalId,'3');assert.equal(q.take(1500)?.externalId,'5');assert.equal(q.take(2000),undefined);
+});
+test('public overlay emits each message of a rapid burst in order',{timeout:10000},async()=>{
+ const db=openDatabase(':memory:');const app=Fastify({logger:false});const store=new ProductionStore(db);const processor=new CommandProcessor(db,store);const origin='https://panel.metrobus.cz';const overlay=registerOverlay(app,db,store,processor,origin);let ws:WebSocket|undefined;
+ try{
+  const addr=await app.listen({host:'127.0.0.1',port:0});ws=new WebSocket(addr.replace('http:','ws:')+'/ws/overlay',{origin});
+  const seen:string[]=[];let max=0;
+  ws.on('message',x=>{const items=JSON.parse(x.toString()).value.stack.items;max=Math.max(max,items.length);const id=items.at(-1)?.messageId;if(id&&!seen.includes(id))seen.push(id);});
+  await once(ws,'open');processor.execute({type:'COMMAND',commandId:randomUUID(),action:'session.start',payload:{streamId:'burst'}});
+  for(let i=1;i<=6;i++)overlay.ingest(msg(String(i),'chat'),false);
+  for(let i=0;i<350&&seen.length<6;i++)await new Promise(r=>setTimeout(r,10));
+  assert.deepEqual(seen,['1','2','3','4','5','6']);assert.equal(max,4);
+  overlay.ingest(msg('pending','chat'),false);overlay.command('chat.pause',{value:true});overlay.command('chat.pause',{value:false});
+  await new Promise(r=>setTimeout(r,650));assert.ok(!seen.includes('pending'));
+ }finally{ws?.terminate();await app.close();db.close();}
 });

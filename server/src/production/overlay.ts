@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3';
 import {WebSocket,WebSocketServer} from 'ws';
 import type {ProductionStore} from './store.js';
 import type {CommandProcessor} from '../communication/processor.js';
+import {ChatDisplayQueue} from './chatDisplayQueue.js';
 import {GraphicsEngine} from './graphics.js';
 import type {NormalizedMessage} from '../collector/model.js';
 export function graphicMessage(m:NormalizedMessage,shownAt:number,expiresAt:number){
@@ -16,6 +17,7 @@ export function registerOverlay(app:FastifyInstance,db:Database.Database,store:P
  let notify=()=>{};
  let operatorSignature='';
  let closing=false;
+ const pendingChat=new ChatDisplayQueue<NormalizedMessage>();
  let chat:ReturnType<typeof graphicMessage>[]=[];
  let stream:string|null=null;
  let signature='';
@@ -24,10 +26,12 @@ export function registerOverlay(app:FastifyInstance,db:Database.Database,store:P
  const readMessage=(video:string,id:string)=>{const row=db.prepare("SELECT payload FROM collector_messages WHERE video_id=? AND external_id=? AND json_extract(payload,'$.kind')='chat'").get(video,id) as {payload:string}|undefined;return row?JSON.parse(row.payload) as NormalizedMessage:null;};
  function snapshot(){
   const {streamId,state}=store.read(),now=Date.now();
-  if(stream!==streamId){stream=streamId;chat=[];featureId=null;featureStart=0;}
+  if(stream!==streamId){stream=streamId;chat=[];pendingChat.clear();featureId=null;featureStart=0;}
   engine.sync(streamId);engine.tick(clients.size>0);
   const graphics=engine.view(clients.size>0),out=engine.output();
   chat=chat.filter(m=>Date.parse(m.expiresAt)>now);
+  if(!streamId||!clients.size||graphics.chatPaused||!graphics.visible.chat)pendingChat.clear();
+  else{const next=pendingChat.take(now);if(next)chat=[...chat,graphicMessage(next,now,now+20000)].slice(-4);}
   let current=null;
   if(streamId&&state.featured.messageId&&state.featured.expiresAtMs&&state.featured.expiresAtMs>now){
    const m=readMessage(streamId,state.featured.messageId);
@@ -46,7 +50,7 @@ export function registerOverlay(app:FastifyInstance,db:Database.Database,store:P
    flagsChanged=db.prepare('UPDATE collector_messages SET featured_shown=1 WHERE video_id=? AND external_id=? AND featured_shown=0').run(stream,value.featured.current.messageId).changes>0;
   }
   const operator=JSON.stringify(engine.view(clients.size>0));if(flagsChanged||operator!==operatorSignature){operatorSignature=operator;notify();}
-  const next=Math.min(engine.deadline(),...chat.map(m=>Date.parse(m.expiresAt)));
+  const next=Math.min(engine.deadline(),pendingChat.deadline(),...chat.map(m=>Date.parse(m.expiresAt)));
   if(Number.isFinite(next)){timer=setTimeout(()=>publish(),Math.max(1,next-Date.now()));timer.unref();}
  }
  const unsubscribe=processor.subscribe(()=>publish());
@@ -65,12 +69,12 @@ export function registerOverlay(app:FastifyInstance,db:Database.Database,store:P
  app.server.on('upgrade',upgrade);
  const heartbeat=setInterval(()=>{for(const ws of clients){if(!alive.has(ws)){ws.terminate();continue;}alive.delete(ws);if(ws.readyState===WebSocket.OPEN)ws.ping();}},30000);heartbeat.unref();
  app.addHook('preClose',async()=>{closing=true;clearInterval(heartbeat);if(timer)clearTimeout(timer);unsubscribe();app.server.off('upgrade',upgrade);for(const ws of clients)ws.terminate();await new Promise<void>(resolve=>wss.close(()=>resolve()));});
- return {connected:()=>clients.size>0,view:()=>engine.view(clients.size>0),subscribe(fn:()=>void){notify=fn;},command(action:string,p:Record<string,unknown>){engine.sync(store.read().streamId);engine.command(action,p,clients.size>0);if(action==='chat.clear'||(action==='visibility'&&p.category==='chat'&&p.value===false))chat=[];publish();},ingest(m:NormalizedMessage,recovered:boolean){
+ return {connected:()=>clients.size>0,view:()=>engine.view(clients.size>0),subscribe(fn:()=>void){notify=fn;},command(action:string,p:Record<string,unknown>){engine.sync(store.read().streamId);engine.command(action,p,clients.size>0);if(action==='chat.clear'||(action==='visibility'&&p.category==='chat'&&p.value===false)){chat=[];pendingChat.clear();}if(action==='chat.pause'&&p.value===true)pendingChat.clear();publish();},ingest(m:NormalizedMessage,recovered:boolean){
   engine.sync(store.read().streamId);if(m.kind==='event'){engine.ingest(m,recovered);publish();return;}
-  if(m.kind==='moderation'&&m.targetMessageId){chat=chat.filter(x=>x.messageId!==m.targetMessageId);publish();return;}
+  if(m.kind==='moderation'&&m.targetMessageId){chat=chat.filter(x=>x.messageId!==m.targetMessageId);pendingChat.remove(m.targetMessageId);publish();return;}
   if(recovered||m.kind!=='chat'||!clients.size)return;
   const s=store.read();if(!s.streamId||engine.view(clients.size>0).chatPaused||!engine.view(clients.size>0).visible.chat)return;
-  if(stream!==s.streamId){stream=s.streamId;chat=[];}
-  const now=Date.now();chat=[...chat,graphicMessage(m,now,now+20000)].slice(-4);publish();
+  if(stream!==s.streamId){stream=s.streamId;chat=[];pendingChat.clear();}
+  pendingChat.push(m);publish();
  }};
 }

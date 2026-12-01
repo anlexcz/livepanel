@@ -15,6 +15,8 @@
   const STACK_TOP_BOUNDARY_RATIO = 0.45;
   let stackAnimationRunning = false;
   let pendingStackItems = null;
+  let stackGeneration = 0;
+  let stackTarget = [];
   let stackMeasureCard = null;
   let featuredAnimationRunning = false;
   let pendingFeaturedTarget = null;
@@ -446,7 +448,14 @@
 
   function renderStack(stackState) {
     const rawItems = !stackState.enabled || stackState.hardHidden ? [] : stackState.items;
-    pendingStackItems = fitStackItemsToRegion(rawItems);
+    if (!rawItems.length) {
+      stackGeneration++; stackAnimationRunning=false; pendingStackItems=null; stackTarget=[];
+      stackLayer.replaceChildren(); return;
+    }
+    const fitted=fitStackItemsToRegion(rawItems);
+    if(sameMessageOrder(fitted,stackTarget))return;
+    stackTarget=fitted;
+    pendingStackItems = fitted;
     if (stackAnimationRunning) {
       return;
     }
@@ -524,7 +533,8 @@
         continue;
       }
       const nextRect = child.getBoundingClientRect();
-      const deltaY = previousRect.top - nextRect.top;
+      const scale = overlayRoot.getBoundingClientRect().width / 1920 || 1;
+      const deltaY = (previousRect.top - nextRect.top) / scale;
       if (Math.abs(deltaY) < 1) {
         continue;
       }
@@ -566,9 +576,9 @@
   function measureStackCardHeight(item) {
     const card = ensureStackMeasureCard();
     patchStackCard(card, item);
-    const width = stackLayer.getBoundingClientRect().width || Number.parseFloat(getComputedStyle(stackLayer).width) || 560;
+    const width = Number.parseFloat(getComputedStyle(stackLayer).width) || 560;
     card.style.width = `${width}px`;
-    return Math.ceil(card.getBoundingClientRect().height);
+    return card.offsetHeight;
   }
 
   function ensureStackMeasureCard() {
@@ -601,12 +611,14 @@
     const items = pendingStackItems;
     pendingStackItems = null;
     stackAnimationRunning = true;
+    const generation=stackGeneration;
 
     const currentCards = Array.from(stackLayer.children).filter((element) => element.hasAttribute("data-message-id"));
     const existing = new Map(currentCards.map((element) => [element.getAttribute("data-message-id"), element]));
     const exitingCards = currentCards.filter((element) => !items.some((item) => item.messageId === element.getAttribute("data-message-id")));
 
     const continueWithLayout = () => {
+      if(generation!==stackGeneration)return;
       const currentAfterExit = Array.from(stackLayer.children).filter((element) => element.hasAttribute("data-message-id"));
       const previousRects = new Map(
         currentAfterExit.map((element) => [element.getAttribute("data-message-id"), element.getBoundingClientRect()])
@@ -631,6 +643,7 @@
       animateStackPositions(previousRects, nextChildren);
 
       window.setTimeout(() => {
+        if(generation!==stackGeneration)return;
         enteringCards.forEach((card) => {
           card.classList.remove("pre-enter");
           card.classList.add("entering");
@@ -646,6 +659,7 @@
     if (exitingCards.length > 0) {
       exitingCards.forEach((card) => card.classList.add("exiting"));
       window.setTimeout(() => {
+        if(generation!==stackGeneration)return;
         exitingCards.forEach((card) => card.remove());
         continueWithLayout();
       }, EXIT_DURATION_MS);
