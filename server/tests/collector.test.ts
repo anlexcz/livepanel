@@ -5,8 +5,8 @@ import {normalizeYouTubeMessage} from '../src/collector/model.js';
 import {CollectorSourceError,type CollectorBatch} from '../src/collector/source.js';
 import {createYouTubeListSource} from '../src/collector/listSource.js';
 
-const message=(id:string,type='textMessageEvent')=>({
-  id,snippet:{type,publishedAt:'2026-11-14T12:00:00Z',displayMessage:'synthetic text',
+const message=(id:string,type='textMessageEvent',publishedAt='2026-11-14T12:00:00Z')=>({
+  id,snippet:{type,publishedAt,displayMessage:'synthetic text',
     ...(type==='superChatEvent'?{superChatDetails:{amountMicros:'2000000',currency:'CZK',amountDisplayString:'20 Kč'}}:{})},
   authorDetails:{channelId:'channel',displayName:'Viewer',profileImageUrl:'https://example.test/avatar.png',
     isChatModerator:false,isChatOwner:false,isChatSponsor:true},
@@ -64,16 +64,17 @@ test('list 403 quota is not mistaken for a transient transport error',async()=>{
     (error:unknown)=>error instanceof CollectorSourceError&&error.reason==='quota');
 });
 
-test('normal stream: first history batch is recovered, subsequent messages live, duplicates deduped',async()=>{
+test('normal stream: history and new messages distinguished by timestamp, duplicates deduped',async()=>{
   const deliveries:DeliveredMessage[]=[];
   let streamCalls=0;
   const collector=new YouTubeCollector({
     stream:async function*({signal}){
       streamCalls++;
       yield batch([message('history_1')],'cursor_a');
-      yield batch([message('history_1'),message('live_2')],'cursor_b');
+      yield batch([message('history_1'),message('live_2','textMessageEvent','2026-11-14T12:00:02Z')],'cursor_b');
       await new Promise<void>(resolve=>signal.addEventListener('abort',()=>resolve(),{once:true}));
     },
+    clock:()=>Date.parse('2026-11-14T12:00:02Z'),
     list:async()=>{throw new Error('list must not run');},
     onMessage:item=>{deliveries.push(item);},
   });
@@ -106,10 +107,11 @@ test('repeated stream failures switch to sequential list fallback and use server
       listCalls++;
       methods.push('list:'+(pageToken??'none'));
       if(listCalls===2)signal.throwIfAborted();
-      return batch([message(listCalls===1?'old':'new')],listCalls===1?'list-page':'list-next',7500);
+      return batch([message(listCalls===1?'old':'new','textMessageEvent',listCalls===1?'2026-11-14T12:00:00Z':'2026-11-14T12:00:02Z')],listCalls===1?'list-page':'list-next',7500);
     },
     onMessage:item=>{deliveries.push(item);},
     delay:async(ms)=>{delays.push(ms);await new Promise(resolve=>setImmediate(resolve));},
+    clock:()=>Date.parse('2026-11-14T12:00:01Z'),
     streamFailuresBeforeFallback:2,fallbackPollsBeforeRetry:2,
   });
   collector.start('chat_1');
@@ -159,4 +161,37 @@ test('downstream processing failure does not acknowledge message or advance cont
   assert.deepEqual(requests.slice(0,2),[undefined,undefined]);
   assert.equal(collector.diagnostics().receivedCount,0);
   await collector.stop();
+});
+
+test('first batch after reconnect preserves fresh messages 5 and 6; stale history stays archived',async()=>{
+ const base=Date.parse('2026-11-14T12:00:00Z');let now=base+1000,connections=0;const deliveries:DeliveredMessage[]=[];
+ const fresh=(id:string,ms:number)=>message(id,'textMessageEvent',new Date(base+ms).toISOString());
+ const collector=new YouTubeCollector({
+  clock:()=>now,
+  stream:async function*({signal}){
+   connections++;
+   if(connections===1){now=base+2000;yield batch([fresh('history',0),fresh('1',1500)],'a');
+    now=base+5000;yield batch([fresh('2',2500),fresh('3',3500),fresh('4',4500)],'b');return;}
+   now=base+7000;yield batch([fresh('4',4500),fresh('5',5500),fresh('6',6000)],'c');
+   now=base+8000;yield batch([fresh('7',7500)],'d');
+   now=base+50000;yield batch([fresh('stale',10000),fresh('8',49000)],'e');
+   if(!signal.aborted)await new Promise<void>(resolve=>signal.addEventListener('abort',()=>resolve(),{once:true}));
+  },
+  list:async()=>batch([]),delay:async()=>{},onMessage:d=>{deliveries.push(d);}
+ });
+ collector.start('chat_1');for(let i=0;i<20&&deliveries.length<10;i++)await flush();
+ try{assert.deepEqual(deliveries.filter(d=>d.liveEligible).map(d=>d.message.externalId),['1','2','3','4','5','6','7','8']);
+ assert.deepEqual(deliveries.filter(d=>d.recovered).map(d=>d.message.externalId),['history','stale']);}
+ finally{await collector.stop();}
+});
+test('fresh first fallback batch is live even when stream transport never connected',async()=>{
+ const base=Date.parse('2026-11-14T12:00:00Z');let now=base;const deliveries:DeliveredMessage[]=[];
+ const collector=new YouTubeCollector({
+  clock:()=>now,stream:async function*(){throw new CollectorSourceError('transient','lost');yield batch([]);},
+  list:async()=>{now=base+3000;return batch([message('before','textMessageEvent',new Date(base-1000).toISOString()),message('after','textMessageEvent',new Date(base+1000).toISOString())],'next',1000);},
+  delay:async()=>{await flush();},streamFailuresBeforeFallback:1,onMessage:d=>{deliveries.push(d);}
+ });
+ collector.start('chat_1');for(let i=0;i<20&&deliveries.length<2;i++)await flush();
+ try{assert.deepEqual(deliveries.map(d=>[d.message.externalId,d.recovered]),[['before',true],['after',false]]);}
+ finally{await collector.stop();}
 });

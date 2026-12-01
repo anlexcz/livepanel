@@ -33,6 +33,8 @@ export class YouTubeCollector {
     lastMessageAtMs:null,reconnectCount:0,duplicateCount:0,receivedCount:0,reason:null,
   };
   private seen=new Set<string>();
+  private startedAtMs=0;
+  private static readonly LIVE_MAX_AGE_MS=30000;
   constructor(private readonly options:CollectorOptions) {}
   diagnostics():CollectorDiagnostics{return {...this.current};}
   private report(update:Partial<CollectorDiagnostics>){
@@ -43,6 +45,7 @@ export class YouTubeCollector {
     if(!checkId(liveChatId))throw new Error('Invalid liveChatId');
     if(this.controller)throw new Error('Collector is already running');
     this.seen.clear();
+    this.startedAtMs=(this.options.clock??Date.now)();
     this.report({status:'connecting',method:'streamList',liveChatId,reason:null,
       lastSuccessfulAtMs:null,lastMessageAtMs:null,reconnectCount:0,
       duplicateCount:0,receivedCount:0});
@@ -62,7 +65,7 @@ export class YouTubeCollector {
       }
     }
   }
-  private async ingest(batch:CollectorBatch,liveChatId:string,recovered:boolean,signal:AbortSignal) {
+  private async ingest(batch:CollectorBatch,liveChatId:string,signal:AbortSignal) {
     if(!batch||!Array.isArray(batch.items))throw new Error('Invalid collector batch');
     const now=this.options.clock??Date.now;
     for(const item of batch.items) {
@@ -71,6 +74,9 @@ export class YouTubeCollector {
       if(!normalized)continue;
       const key=liveChatId+'\u0000'+normalized.externalId;
       if(this.seen.has(key)){this.report({duplicateCount:this.current.duplicateCount+1});continue;}
+      // First batches after reconnect or method switch can contain live messages.
+      // Old backlog remains archive-only, including after process restart.
+      const recovered=normalized.publishedAtMs<this.startedAtMs||normalized.receivedAtMs-normalized.publishedAtMs>YouTubeCollector.LIVE_MAX_AGE_MS;
       await this.options.onMessage({message:normalized,recovered,liveEligible:!recovered});
       // Do not dedup or advance checkpoint until downstream accepted the item.
       this.seen.add(key);
@@ -95,13 +101,11 @@ export class YouTubeCollector {
       if(method==='streamList') {
         try {
           this.report({status:failures?'reconnecting':'connecting',method,reason:null});
-          let initial=true;
           for await(const batch of this.options.stream({liveChatId,pageToken:streamToken,signal})) {
             if(signal.aborted)return;
             this.report({status:'streaming',method,reason:null});
-            await this.ingest(batch,liveChatId,initial,signal);
+            await this.ingest(batch,liveChatId,signal);
             if(safeToken(batch.nextPageToken)){this.options.saveCheckpoint?.('streamList',batch.nextPageToken);streamToken=batch.nextPageToken;}
-            initial=false;
             failures=0;
             if(batch.offlineAt)throw new Error('YOUTUBE_CHAT_ENDED');
           }
@@ -124,14 +128,12 @@ export class YouTubeCollector {
       }else{
         this.report({status:'fallback',method:'list',reason:'streamList unavailable'});
         let polls=0;
-        let initial=true;
         try{
           while(!signal.aborted&&polls<retryPolls){
             const batch=await this.options.list({liveChatId,pageToken:listToken,signal});
             if(signal.aborted)return;
-            await this.ingest(batch,liveChatId,initial,signal);
+            await this.ingest(batch,liveChatId,signal);
             if(safeToken(batch.nextPageToken)){this.options.saveCheckpoint?.('list',batch.nextPageToken);listToken=batch.nextPageToken;}
-            initial=false;
             polls++;
             if(batch.offlineAt){this.report({status:'error',method:'list',reason:'ended'});return;}
             // YouTube determines minimum polling cadence; do not set a faster local rate.
