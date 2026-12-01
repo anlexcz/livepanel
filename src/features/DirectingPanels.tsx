@@ -1,3 +1,4 @@
+import type {GraphicsView} from '../production/youtube';
 import { useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Clock3, EyeOff, List, Pause, Pencil, Play, Plus, SkipForward, Star, Trash2, Type, X, Zap } from 'lucide-react';
 import { Buttons, Empty, PanelButton, Status } from '../components/Ui';
@@ -6,6 +7,7 @@ import type { Category, Message } from '../mock/data';
 
 import type { ProductionState, ProductionAction } from '../production/client';
 type Props={
+  graphics?:GraphicsView;onGraphic?:(action:string,payload?:Record<string,unknown>)=>void;libraryReady?:boolean;
   production?:boolean; server?:ProductionState; serverReady?:boolean; onCommand?:(action:ProductionAction)=>void;
   messages:Message[]; favorites:Message[]; shownMessages:Message[]; featuredId:string|null; onFeature:(id:string|null)=>void;
   collapsed:Record<Category,boolean>; toggle:(category:Category)=>void;
@@ -19,14 +21,17 @@ function Module({name,status,collapsed,onToggle,children}:{name:Category;status:
     </div>
   </section>;
 }
-export default function DirectingPanels({production=false,server,serverReady=false,onCommand,messages,favorites,shownMessages,featuredId,onFeature,collapsed,toggle}:Props){
+export default function DirectingPanels({graphics,onGraphic,libraryReady=false,production=false,server,serverReady=false,onCommand,messages,favorites,shownMessages,featuredId,onFeature,collapsed,toggle}:Props){
   const [featuredTab,setFeaturedTab]=useState<'favorites'|'shown'>('favorites');
-  const [events,setEvents]=useState<EventItem[]>(production?[]:initialEvents);
-  const [activeEvent,setActiveEvent]=useState<EventItem|null>(null);
+  const [demoEvents,setEvents]=useState<EventItem[]>(production?[]:initialEvents);
+  const [demoActiveEvent,setActiveEvent]=useState<EventItem|null>(null);
   const [demoEventPaused,setEventPaused]=useState(false);
-  const eventPaused=production?!!server?.event.paused:demoEventPaused;
+  const eventPaused=production?!!graphics?.eventPaused:demoEventPaused;
   const [eventTab,setEventTab]=useState<'waiting'|'history'>('waiting');
-  const [eventHistory,setEventHistory]=useState<EventItem[]>([]);
+  const [demoEventHistory,setEventHistory]=useState<EventItem[]>([]);
+  const events=production?graphics?.events??[]:demoEvents;
+  const activeEvent=production?graphics?.activeEvent??null:demoActiveEvent;
+  const eventHistory=production?graphics?.eventHistory??[]:demoEventHistory;
   const [recentSave,setRecentSave]=useState<{kind:'ticker'|'editorial';id:string}|null>(null);
   useEffect(()=>{
     if(!recentSave)return;
@@ -59,31 +64,32 @@ export default function DirectingPanels({production=false,server,serverReady=fal
   }
   function featureMessage(id:string){onFeature(id);}
   function finishEvent(){
+    if(production){onGraphic?.('event.finish');return;}
     if(!activeEvent)return;
     setEventHistory(previous=>[...previous,activeEvent]);
     setActiveEvent(null);
   }
 
-  const [tickerItems,setTickerItems]=useState<TickerItem[]>(production?[]:initialTicker);
+  const [demoTickerItems,setTickerItems]=useState<TickerItem[]>(production?[]:initialTicker);
   // Snapshot of the current batch: editing the library affects only future batches.
   const [tickerBatchItems,setTickerBatchItems]=useState<TickerItem[]>([]);
-  const [tickerRunning,setTickerRunning]=useState(false);
-  const [tickerCurrent,setTickerCurrent]=useState<string|null>(null);
-  const [tickerCurrentText,setTickerCurrentText]=useState('');
+  const [demoTickerRunning,setTickerRunning]=useState(false);
+  const [demoTickerCurrent,setTickerCurrent]=useState<string|null>(null);
+  const [demoTickerCurrentText,setTickerCurrentText]=useState('');
   const [tickerEdit,setTickerEdit]=useState<string|null>(null);
   const [tickerDraft,setTickerDraft]=useState('');
   const [tickerLibraryOpen,setTickerLibraryOpen]=useState(false);
   const [tickerTimingOpen,setTickerTimingOpen]=useState(false);
-  const [tickerDuration,setTickerDuration]=useState(20);
-  const [tickerInterval,setTickerInterval]=useState(5);
+  const [demoTickerDuration,setTickerDuration]=useState(20);
+  const [demoTickerInterval,setTickerInterval]=useState(5);
   const [tickerDurationCustom,setTickerDurationCustom]=useState(false);
   const [tickerIntervalCustom,setTickerIntervalCustom]=useState(false);
   const [tickerDurationInput,setTickerDurationInput]=useState('');
   const [tickerIntervalInput,setTickerIntervalInput]=useState('');
-  const [tickerPhase,setTickerPhase]=useState<'idle'|'show'|'between'>('idle');
+  const [demoTickerPhase,setTickerPhase]=useState<'idle'|'show'|'between'>('idle');
   const [tickerBatchStart,setTickerBatchStart]=useState<number|null>(null);
   const [tickerPauseTime,setTickerPauseTime]=useState<number|null>(null);
-  const [tickerNextAt,setTickerNextAt]=useState<number|null>(null);
+  const [demoTickerNextAt,setTickerNextAt]=useState<number|null>(null);
   const [tickerEffectiveDuration,setTickerEffectiveDuration]=useState(20);
   const [tickerEffectiveInterval,setTickerEffectiveInterval]=useState(300);
   const [tickerCountdown,setTickerCountdown]=useState(20);
@@ -92,17 +98,29 @@ export default function DirectingPanels({production=false,server,serverReady=fal
     const number=Number(value),max=kind==='duration'?3600:1440;
     if(kind==='duration')setTickerDurationInput(value);else setTickerIntervalInput(value);
     if(value.trim()!=='' && Number.isInteger(number) && number>=1 && number<=max){
+      if(production){onGraphic?.('ticker.timing',{duration:kind==='duration'?number:tickerDuration,interval:kind==='interval'?number:tickerInterval});return;}
       if(kind==='duration'){setTickerDuration(number);setTickerDurationCustom(true);}
       else{setTickerInterval(number);setTickerIntervalCustom(true);}
     }
   }
-  const [editorial,setEditorial]=useState<EditorialItem[]>(production?[]:initialEditorial);
-  const [editorialCurrent,setEditorialCurrent]=useState<EditorialItem|null>(null);
+  const [demoEditorial,setEditorial]=useState<EditorialItem[]>(production?[]:initialEditorial);
+  const [demoEditorialCurrent,setEditorialCurrent]=useState<EditorialItem|null>(null);
   const [editorialEdit,setEditorialEdit]=useState<string|null>(null);
   const [editorialDraft,setEditorialDraft]=useState({heading:'',subheading:''});
   const [showEditorialLibrary,setShowEditorialLibrary]=useState(false);
+  const tickerItems=production?graphics?.tickerItems??[]:demoTickerItems;
+  const tickerRunning=production?!!graphics?.tickerRunning:demoTickerRunning;
+  const tickerCurrent=production?graphics?.tickerCurrent?.id??null:demoTickerCurrent;
+  const tickerCurrentText=production?graphics?.tickerCurrent?.text??'':demoTickerCurrentText;
+  const tickerDuration=production?graphics?.duration??20:demoTickerDuration;
+  const tickerInterval=production?graphics?.interval??5:demoTickerInterval;
+  const tickerPhase=production?(graphics?.tickerCurrent?'show':graphics?.tickerNextAt?'between':'idle'):demoTickerPhase;
+  const tickerNextAt=production?graphics?.tickerNextAt??null:demoTickerNextAt;
+  const editorial=production?graphics?.editorialItems??[]:demoEditorial;
+  const editorialCurrent=production?graphics?.editorial??null:demoEditorialCurrent;
   const featured=messages.find(m=>m.id===featuredId);
   function nextEvent(){
+    if(production){onGraphic?.('event.next');return;}
     if(eventPaused||!events.length)return;
     // The existing item is completed before the next queued item starts.
     if(activeEvent)setEventHistory(previous=>[...previous,activeEvent]);
@@ -111,6 +129,7 @@ export default function DirectingPanels({production=false,server,serverReady=fal
   }
   // Local demo only. Each interval is measured between starts of batches.
   function stopTicker(){
+    if(production){onGraphic?.('ticker.stop');return;}
     setTickerRunning(false);setTickerCurrent(null);setTickerCurrentText('');setTickerPhase('idle');
     setTickerBatchStart(null);setTickerNextAt(null);setTickerPauseTime(null);
     setTickerBatchItems([]);
@@ -127,6 +146,7 @@ export default function DirectingPanels({production=false,server,serverReady=fal
     setTickerRunning(true);setTickerPauseTime(null);
   }
   function pauseTicker(){
+    if(production){onGraphic?.('ticker.pause');return;}
     if(tickerRunning){setTickerRunning(false);setTickerPauseTime(Date.now());}
     else if(tickerPhase!=='idle'){
       const elapsed=Date.now()-(tickerPauseTime||Date.now());
@@ -147,17 +167,18 @@ export default function DirectingPanels({production=false,server,serverReady=fal
     setTickerNextAt(wait);setTickerCountdown(Math.ceil((wait-now)/1000));
   }
   useEffect(()=>{
-    if(!tickerRunning||tickerNextAt===null)return;
+    if((!tickerRunning&&!production)||tickerNextAt===null)return;
     const timer=window.setInterval(()=>{
       setTickerCountdown(Math.max(0,Math.ceil((tickerNextAt-Date.now())/1000)));
-      if(Date.now()>=tickerNextAt){
+      if(!production&&Date.now()>=tickerNextAt){
         if(tickerPhase==='between')beginTickerBatch();
         else if(tickerPhase==='show')advanceTicker();
       }
     },250);
     return ()=>window.clearInterval(timer);
-  },[tickerRunning,tickerNextAt,tickerPhase,tickerCurrent,tickerBatchItems,tickerItems,tickerDuration,tickerInterval,tickerEffectiveDuration,tickerEffectiveInterval,tickerBatchStart]);
+  },[production,tickerRunning,tickerNextAt,tickerPhase,tickerCurrent,tickerBatchItems,tickerItems,tickerDuration,tickerInterval,tickerEffectiveDuration,tickerEffectiveInterval,tickerBatchStart]);
   function sendTicker(){
+    if(production){onGraphic?.('ticker.next');return;}
     if(tickerPhase==='idle'||tickerPhase==='between')beginTickerBatch();
     else advanceTicker();
   }
@@ -169,6 +190,7 @@ export default function DirectingPanels({production=false,server,serverReady=fal
   function deleteTicker(id:string){
     const item=tickerItems.find(entry=>entry.id===id);
     if(!item || !window.confirm('Smazat zprávu z knihovny? Aktuálně vysílaná zpráva zůstane do konce svého zobrazení.'))return;
+    if(production){onGraphic?.('ticker.delete',{id});if(tickerEdit===id)setTickerEdit(null);return;}
     // Keep the on-screen snapshot separate from library contents.
     setTickerItems(items=>items.filter(entry=>entry.id!==id));
     if(tickerEdit===id)setTickerEdit(null);
@@ -176,6 +198,7 @@ export default function DirectingPanels({production=false,server,serverReady=fal
   function saveTicker(){
     const txt=tickerDraft.trim();if(!txt)return;
     const savedId=tickerEdit==='new'?'tick-'+crypto.randomUUID():tickerEdit;
+    if(production){onGraphic?.('ticker.save',{id:savedId,text:txt,enabled:tickerItems.find(x=>x.id===savedId)?.enabled??true});setTickerEdit(null);return;}
     setTickerItems(items=>tickerEdit==='new'?[...items,{id:savedId||'tick-new',text:txt,enabled:true}]:items.map(item=>item.id===tickerEdit?{...item,text:txt}:item));
     if(savedId)setRecentSave({kind:'ticker',id:savedId});
     setTickerEdit(null);
@@ -185,17 +208,20 @@ export default function DirectingPanels({production=false,server,serverReady=fal
     setEditorialEdit(item?.id||'new');
     setEditorialDraft({heading:item?.heading||'',subheading:item?.subheading||''});
   }
-  function hideEditorial(){setEditorialCurrent(null);}
+  function hideEditorial(){if(production)onGraphic?.('editorial.hide');else setEditorialCurrent(null);}
   function saveEditorial(){
     if(!editorialDraft.heading.trim())return;
     const item={id:editorialEdit==='new'?'edit-'+crypto.randomUUID():editorialEdit||'edit',heading:editorialDraft.heading.trim(),subheading:editorialDraft.subheading.trim()};
+    if(production){onGraphic?.('editorial.save',item);setEditorialEdit(null);return;}
     setEditorial(items=>editorialEdit==='new'?[...items,item]:items.map(x=>x.id===editorialEdit?item:x));
     setRecentSave({kind:'editorial',id:item.id});
     setEditorialEdit(null);
   }
+  const visibility=(category:'featured'|'event'|'ticker'|'editorial')=>production&&<PanelButton disabled={!libraryReady} onClick={()=>onGraphic?.('visibility',{category,value:!graphics?.visible[category]})}>{graphics?.visible[category]?'Skrýt vrstvu':'Zobrazit vrstvu'}</PanelButton>;
   return <>
     <div className="directing-live-column">
     <Module name="FEATURED" status={featured?'Zvýrazněn komentář':'Žádný aktivní komentář'} collapsed={collapsed.FEATURED} onToggle={()=>toggle('FEATURED')}>
+      {visibility('featured')}
       <div className="panel-state lp-featured-state">
         <div className="lp-live-state-top">
           <Status type={featured?'good':'neutral'}>{featured?'Zvýrazněno':'Bez zvýraznění'}</Status>
@@ -222,15 +248,16 @@ export default function DirectingPanels({production=false,server,serverReady=fal
       </div>
     </Module>
     <Module name="EVENT" status={(eventPaused?'Pozastaveno · ':'')+'Fronta: '+events.length} collapsed={collapsed.EVENT} onToggle={()=>toggle('EVENT')}>
+      {visibility('event')}
       <div className="panel-state lp-event-state">
         <div className="lp-live-state-top"><Status type={eventPaused?'warn':activeEvent?'good':'neutral'}>{eventPaused?'Pozastaveno':activeEvent?'Aktuální událost':'Čeká na událost'}</Status></div>
         <p key={activeEvent?.id||'event-empty'} className="lp-content-change">{activeEvent?<><strong>{activeEvent.type} · {activeEvent.author}</strong><span>{activeEvent.detail}</span></>:'Žádná aktuální událost.'}</p>
       </div>
       <div className="lp-live-controls lp-event-controls">
         <Buttons>
-          <PanelButton disabled={production&&!serverReady} onClick={()=>production?onCommand?.(eventPaused?'event.resume':'event.pause'):setEventPaused(x=>!x)}>{eventPaused?<Play size={15}/>:<Pause size={15}/>} {eventPaused?'Pokračovat':'Pozastavit'}</PanelButton>
-          <PanelButton primary onClick={nextEvent} disabled={production||eventPaused||!events.length}><Play size={15}/> Odbavit další</PanelButton>
-          <PanelButton onClick={finishEvent} disabled={production||!activeEvent}><SkipForward size={15}/> Ukončit</PanelButton>
+          <PanelButton disabled={production&&!serverReady} onClick={()=>production?onGraphic?.('event.pause',{value:!eventPaused}):setEventPaused(x=>!x)}>{eventPaused?<Play size={15}/>:<Pause size={15}/>} {eventPaused?'Pokračovat':'Pozastavit'}</PanelButton>
+          <PanelButton primary onClick={nextEvent} disabled={(production&&(!serverReady||!graphics?.connected||!graphics.visible.event))||eventPaused||!events.length}><Play size={15}/> Odbavit další</PanelButton>
+          <PanelButton onClick={finishEvent} disabled={(production&&!serverReady)||!activeEvent}><SkipForward size={15}/> Ukončit</PanelButton>
         </Buttons>
       </div>
       <div className="lp-event-tabs lp-motion-tabs" data-tab={eventTab} role="tablist" aria-label="Zásobník EVENT">
@@ -248,6 +275,7 @@ export default function DirectingPanels({production=false,server,serverReady=fal
     </div>
     <div className="directing-content-column">
     <Module name="TICKER" status={tickerPhase==='idle'?'Automatika zastavena':tickerRunning?'Dávka běží':'Pozastaveno'} collapsed={collapsed.TICKER} onToggle={()=>toggle('TICKER')}>
+      {visibility('ticker')}
       <div className="panel-state lp-ticker-state">
         <div className="lp-ticker-state-heading">
           <Status type={tickerRunning?'good':tickerPhase==='idle'?'neutral':'warn'}>{tickerPhase==='idle'?'Automatika neběží':tickerRunning?'Dávka běží':'Pozastaveno'}</Status>
@@ -256,9 +284,9 @@ export default function DirectingPanels({production=false,server,serverReady=fal
         <p key={tickerCurrent||tickerPhase} className="lp-content-change">{tickerCurrent?tickerCurrentText:'Žádná aktuálně vysílaná zpráva.'}</p>
       </div>
       <div className="lp-ticker-controls"><Buttons>
-        <PanelButton primary onClick={sendTicker} disabled={production||!tickerItems.some(t=>t.enabled)}><Play size={15}/> {tickerPhase==='idle'?'Spustit dávku':tickerPhase==='between'?'Spustit nyní':'Další zpráva'}</PanelButton>
-        <PanelButton onClick={pauseTicker} disabled={production||tickerPhase==='idle'}>{tickerRunning?<Pause size={15}/>:<Play size={15}/>} {tickerRunning?'Pozastavit':'Pokračovat'}</PanelButton>
-        <PanelButton disabled={production} onClick={stopTicker}>Zastavit</PanelButton>
+        <PanelButton primary onClick={sendTicker} disabled={(production&&!serverReady)||!tickerItems.some(t=>t.enabled)}><Play size={15}/> {tickerPhase==='idle'?'Spustit dávku':tickerPhase==='between'?'Spustit nyní':'Další zpráva'}</PanelButton>
+        <PanelButton onClick={pauseTicker} disabled={(production&&!serverReady)||tickerPhase==='idle'}>{tickerRunning?<Pause size={15}/>:<Play size={15}/>} {tickerRunning?'Pozastavit':'Pokračovat'}</PanelButton>
+        <PanelButton disabled={production&&!serverReady} onClick={stopTicker}>Zastavit</PanelButton>
       </Buttons></div>
       <div className="lp-disclosure-block">
         <button type="button" className="lp-inline-disclosure" aria-expanded={tickerTimingOpen} onClick={()=>setTickerTimingOpen(v=>!v)}>
@@ -269,15 +297,15 @@ export default function DirectingPanels({production=false,server,serverReady=fal
           <div className="lp-animated-disclosure-inner">
             <div className="lp-timing-options">
               <label>Délka jedné zprávy</label>
-              <div className="lp-timing-choices" inert={production}>
-                {[10,20,30].map(value=><button key={value} type="button" className={!tickerDurationCustom&&tickerDuration===value?'selected':''} onClick={()=>{setTickerDuration(value);setTickerDurationCustom(false)}}>{value} s</button>)}
+              <div className="lp-timing-choices" inert={production&&!libraryReady}>
+                {[10,20,30].map(value=><button key={value} type="button" className={!tickerDurationCustom&&tickerDuration===value?'selected':''} onClick={()=>{if(production)onGraphic?.('ticker.timing',{duration:value,interval:tickerInterval});else setTickerDuration(value);setTickerDurationCustom(false)}}>{value} s</button>)}
                 <label className={'lp-timing-inline-custom '+(tickerDurationCustom?'selected':'')}>
                   <input type="number" min="1" max="3600" aria-label="Vlastní délka zprávy v sekundách" placeholder="Vlastní" value={tickerDurationInput} onChange={e=>updateCustomTime(e.target.value,'duration')}/><span>s</span>
                 </label>
               </div>
               <label>Interval mezi dávkami</label>
-              <div className="lp-timing-choices" inert={production}>
-                {[2,5,10].map(value=><button key={value} type="button" className={!tickerIntervalCustom&&tickerInterval===value?'selected':''} onClick={()=>{setTickerInterval(value);setTickerIntervalCustom(false)}}>{value} min</button>)}
+              <div className="lp-timing-choices" inert={production&&!libraryReady}>
+                {[2,5,10].map(value=><button key={value} type="button" className={!tickerIntervalCustom&&tickerInterval===value?'selected':''} onClick={()=>{if(production)onGraphic?.('ticker.timing',{duration:tickerDuration,interval:value});else setTickerInterval(value);setTickerIntervalCustom(false)}}>{value} min</button>)}
                 <label className={'lp-timing-inline-custom '+(tickerIntervalCustom?'selected':'')}>
                   <input type="number" min="1" max="1440" aria-label="Vlastní interval mezi dávkami v minutách" placeholder="Vlastní" value={tickerIntervalInput} onChange={e=>updateCustomTime(e.target.value,'interval')}/><span>min</span>
                 </label>
@@ -295,7 +323,7 @@ export default function DirectingPanels({production=false,server,serverReady=fal
         <div className={'lp-animated-disclosure '+(tickerLibraryOpen?'is-open':'')} inert={!tickerLibraryOpen}>
           <div className="lp-animated-disclosure-inner">
             {tickerItems.map(item=><div className={'lp-library-row lp-ticker-row '+(tickerCurrent===item.id?'lp-row-active ':'')+(recentSave?.kind==='ticker'&&recentSave.id===item.id?'lp-save-flash':'')} key={item.id}>
-              <label className="lp-checkbox-line lp-ticker-checkbox"><input type="checkbox" checked={item.enabled} onChange={e=>setTickerItems(rows=>rows.map(row=>row.id===item.id?{...row,enabled:e.target.checked}:row))} aria-label={'Zahrnout zprávu: '+item.text}/></label>
+              <label className="lp-checkbox-line lp-ticker-checkbox"><input type="checkbox" checked={item.enabled} onChange={e=>production?onGraphic?.('ticker.save',{...item,enabled:e.target.checked}):setTickerItems(rows=>rows.map(row=>row.id===item.id?{...row,enabled:e.target.checked}:row))} aria-label={'Zahrnout zprávu: '+item.text}/></label>
               {tickerEdit===item.id?
                 <input className="lp-inline-text" autoFocus aria-label="Upravit text zprávy" value={tickerDraft}
                   onChange={e=>setTickerDraft(e.target.value)}
@@ -311,18 +339,19 @@ export default function DirectingPanels({production=false,server,serverReady=fal
                 onChange={e=>setTickerDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();saveTicker()}else if(e.key==='Escape')setTickerEdit(null)}}/>
               <div className="lp-row-actions"><button type="button" className="lp-icon-action" title="Přidat (Enter)" aria-label="Přidat zprávu" disabled={!tickerDraft.trim()} onClick={saveTicker}><Check size={17}/></button><button type="button" className="lp-icon-action" title="Zrušit (Esc)" aria-label="Zrušit přidání" onClick={()=>setTickerEdit(null)}><X size={17}/></button></div>
             </div>}
-            <div className="lp-add-action"><PanelButton disabled={production} onClick={()=>startTickerEdit()}><Plus size={15}/> Přidat zprávu</PanelButton></div>
+            <div className="lp-add-action"><PanelButton disabled={production&&!libraryReady} onClick={()=>startTickerEdit()}><Plus size={15}/> Přidat zprávu</PanelButton></div>
           </div>
         </div>
       </div>
       
     </Module>
     <Module name="EDITORIAL" status={editorialCurrent?'Aktivní titulek':'Žádný aktivní titulek'} collapsed={collapsed.EDITORIAL} onToggle={()=>toggle('EDITORIAL')}>
+      {visibility('editorial')}
       <div className="panel-state lp-editorial-status">
         <div className="lp-editorial-status-copy" key={editorialCurrent?.id||'editorial-empty'}>
           {editorialCurrent?<><strong>{editorialCurrent.heading}</strong><span>{editorialCurrent.subheading}</span></>:<span className="lp-editorial-empty">Momentálně není zobrazen žádný titulek.</span>}
         </div>
-        <button type="button" className="lp-icon-action lp-editorial-quick-hide" title="Skrýt aktivní titulek" aria-label="Skrýt aktivní titulek" disabled={production?(!serverReady||!server?.editorial.itemId):!editorialCurrent} onClick={()=>production?onCommand?.('editorial.hide'):hideEditorial()}><EyeOff size={18}/></button>
+        <button type="button" className="lp-icon-action lp-editorial-quick-hide" title="Skrýt aktivní titulek" aria-label="Skrýt aktivní titulek" disabled={production?(!serverReady||!editorialCurrent):!editorialCurrent} onClick={hideEditorial}><EyeOff size={18}/></button>
       </div>
       <div className="lp-disclosure-block">
         <button type="button" className="lp-inline-disclosure" aria-expanded={showEditorialLibrary} onClick={()=>setShowEditorialLibrary(v=>!v)}>
@@ -344,7 +373,7 @@ export default function DirectingPanels({production=false,server,serverReady=fal
                 <div className="lp-library-text"><strong>{item.heading}</strong><small>{item.subheading}</small></div>}
               <div className="lp-row-actions">
                 {editorialEdit===item.id?<><button type="button" className="lp-icon-action" title="Uložit (Enter)" aria-label="Uložit titulek" disabled={!editorialDraft.heading.trim()} onClick={saveEditorial}><Check size={17}/></button><button type="button" className="lp-icon-action" title="Zrušit (Esc)" aria-label="Zrušit úpravu titulku" onClick={()=>setEditorialEdit(null)}><X size={17}/></button></>:
-                <><PanelButton primary={editorialCurrent?.id!==item.id} onClick={()=>editorialCurrent?.id===item.id?hideEditorial():setEditorialCurrent({...item})}>{editorialCurrent?.id===item.id?'Skrýt':'Zobrazit'}</PanelButton><button type="button" className="lp-icon-action" title="Upravit titulek" aria-label="Upravit titulek" onClick={()=>startEditorialEdit(item)}><Pencil size={17}/></button><button type="button" className="lp-icon-action lp-delete" title="Smazat titulek" aria-label="Smazat titulek" onClick={()=>{if(window.confirm('Odstranit položku z ukázkové knihovny? Aktivní titulek zůstane zobrazen.'))setEditorial(rows=>rows.filter(x=>x.id!==item.id))}}><Trash2 size={17}/></button></>}
+                <><PanelButton primary={editorialCurrent?.id!==item.id} onClick={()=>editorialCurrent?.id===item.id?hideEditorial():production?onGraphic?.('editorial.show',{id:item.id}):setEditorialCurrent({...item})}>{editorialCurrent?.id===item.id?'Skrýt':'Zobrazit'}</PanelButton><button type="button" className="lp-icon-action" title="Upravit titulek" aria-label="Upravit titulek" onClick={()=>startEditorialEdit(item)}><Pencil size={17}/></button><button type="button" className="lp-icon-action lp-delete" title="Smazat titulek" aria-label="Smazat titulek" onClick={()=>{if(window.confirm('Odstranit položku z knihovny? Aktivní titulek zůstane zobrazen.')){if(production)onGraphic?.('editorial.delete',{id:item.id});else setEditorial(rows=>rows.filter(x=>x.id!==item.id));}}}><Trash2 size={17}/></button></>}
               </div>
             </div>)}
             {editorialEdit==='new'&&<div className="lp-library-row lp-new-row">
@@ -354,7 +383,7 @@ export default function DirectingPanels({production=false,server,serverReady=fal
               </div>
               <div className="lp-row-actions"><button type="button" className="lp-icon-action" title="Přidat (Enter)" aria-label="Přidat titulek" disabled={!editorialDraft.heading.trim()} onClick={saveEditorial}><Check size={17}/></button><button type="button" className="lp-icon-action" title="Zrušit (Esc)" aria-label="Zrušit přidání titulku" onClick={()=>setEditorialEdit(null)}><X size={17}/></button></div>
             </div>}
-            <div className="lp-add-action"><PanelButton disabled={production} onClick={()=>startEditorialEdit()}><Plus size={15}/> Přidat titulek</PanelButton></div>
+            <div className="lp-add-action"><PanelButton disabled={production&&!libraryReady} onClick={()=>startEditorialEdit()}><Plus size={15}/> Přidat titulek</PanelButton></div>
           </div>
         </div>
       </div>

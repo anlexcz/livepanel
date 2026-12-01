@@ -10,7 +10,7 @@ import SettingsPage from './pages/Settings';
 import AuthGate from './auth/AuthGate';
 import { ProductionClient, type ProductionView, type ProductionAction } from './production/client';
 import type { ReactNode } from 'react';
-import {youtubeAction,setMessageFavorite,type ChatTrialState} from './production/youtube';
+import {youtubeAction,setMessageFavorite,graphicsAction,type ChatTrialState} from './production/youtube';
 
 type Filter = 'all' | 'favorites';
 type ActivePage = 'chat' | 'directing';
@@ -39,9 +39,9 @@ function Directing({production=false,trial,client,view}: {production?:boolean;tr
   const [mobilePage, setMobilePage] = useState<ActivePage>('chat');
   const [collapsed, setCollapsed] = useState<Record<Category, boolean>>({ FEATURED: false, EVENT: false, TICKER: false, EDITORIAL: false });
   const [demoPaused, setChatPaused] = useState(false);
-  const chatPaused=production?snapshot?.state.chat.mode==='paused':demoPaused;
+  const chatPaused=production?!!trial?.graphics?.chatPaused:demoPaused;
   const [demoVisible, setChatVisible] = useState(true);
-  const chatVisible=production?!!snapshot&&snapshot.state.chat.mode!=='disabled':demoVisible;
+  const chatVisible=production?!!trial?.graphics?.visible.chat:demoVisible;
   const [demoFeatured, setActiveFeatured] = useState<string | null>(null);
   const activeFeatured=production?snapshot?.state.featured.messageId??null:demoFeatured;
   type LayoutPreference = 'auto' | 'two' | 'three';
@@ -153,6 +153,7 @@ function Directing({production=false,trial,client,view}: {production?:boolean;tr
   const chatFavorites = messages.filter(m=>m.favorite);
   const favorites = messages.filter(m => m.favorite && !m.featuredShown);
   const shownMessages = messages.filter(m => m.featuredShown);
+  const graphic=(action:string,payload:Record<string,unknown>={})=>{setError('');void graphicsAction(action,payload).catch(()=>setError('Grafický příkaz nebyl potvrzen.'));};
   function showFeatured(id: string | null) {
     if(production){if(active){if(id===null)send('featured.hide');else send('featured.select',{messageId:id});}return;}
     if (id !== null && !messages.some(m=>m.id===id)) return;
@@ -176,13 +177,13 @@ function Directing({production=false,trial,client,view}: {production?:boolean;tr
     <div className={'work-area '+(isThree?'mode-three':'mode-two')+(resizing?' is-resizing':'')} ref={workArea}>
       <div className="column-resizer resizer-first" role="separator" aria-label={isThree?'Šířka levého sloupce':'Šířka režijního sloupce'} aria-orientation="vertical" aria-valuemin={20} aria-valuemax={70} aria-valuenow={isThree?threeWidths.left:directingWidth} tabIndex={0} title="Tažením změnit šířku · dvojklik obnoví výchozí poměr" onPointerDown={event=>{if(event.button!==0)return;event.preventDefault();setResizing(isThree?'first':'two');}} onDoubleClick={resetWidths} onKeyDown={event=>keyResize(event,isThree?'first':'two')}><span className="resize-grip"/></div>
       {isThree&&<div className="column-resizer resizer-second" role="separator" aria-label="Šířka středního sloupce a chatu" aria-orientation="vertical" aria-valuemin={20} aria-valuemax={80} aria-valuenow={threeWidths.left+threeWidths.middle} tabIndex={0} title="Tažením změnit šířku · dvojklik obnoví 25/35/40" onPointerDown={event=>{if(event.button!==0)return;event.preventDefault();setResizing('second');}} onDoubleClick={resetWidths} onKeyDown={event=>keyResize(event,'second')}><span className="resize-grip"/></div>}
-      <section className={'panel chat-panel ' + (mobilePage !== 'chat' ? 'mobile-hidden' : '')} aria-label="Živý chat"><div className="chat-head"><h2><MessageSquare size={19}/> CHAT</h2><div className="toolbar-actions"><button type="button" title={chatPaused ? 'Pokračovat' : 'Pozastavit'} aria-label={chatPaused ? 'Pokračovat' : 'Pozastavit'} className="icon-button" disabled={production&&(!active||!chatVisible)} onClick={() => production?send('chat.setMode',{mode:chatPaused?'enabled':'paused'}):setChatPaused(!chatPaused)}>{chatPaused ? <Play size={17}/> : <Pause size={17}/>}</button><button type="button" title="Vyčistit grafiku" aria-label="Vyčistit grafiku – simulace" className="icon-button" disabled><Trash2 size={17}/></button><button type="button" title={chatVisible ? 'Skrýt CHAT v grafice' : 'Zobrazit CHAT v grafice'} aria-label="Přepnout viditelnost chatu" className="icon-button" disabled={production&&!active} onClick={() => production?send('chat.setMode',{mode:chatVisible?'disabled':'enabled'}):setChatVisible(!chatVisible)}>{chatVisible ? <Eye size={17}/> : <EyeOff size={17}/>}</button></div></div>
+      <section className={'panel chat-panel ' + (mobilePage !== 'chat' ? 'mobile-hidden' : '')} aria-label="Živý chat"><div className="chat-head"><h2><MessageSquare size={19}/> CHAT</h2><div className="toolbar-actions"><button type="button" title={chatPaused ? 'Pokračovat' : 'Pozastavit'} aria-label={chatPaused ? 'Pokračovat' : 'Pozastavit'} className="icon-button" disabled={production&&!active} onClick={() => production?graphic('chat.pause',{value:!chatPaused}):setChatPaused(!chatPaused)}>{chatPaused ? <Play size={17}/> : <Pause size={17}/>}</button><button type="button" title="Vyčistit grafiku" aria-label="Vyčistit grafiku" className="icon-button" disabled={!production||!active} onClick={()=>graphic('chat.clear')}><Trash2 size={17}/></button><button type="button" title={chatVisible ? 'Skrýt CHAT v grafice' : 'Zobrazit CHAT v grafice'} aria-label="Přepnout viditelnost chatu" className="icon-button" disabled={production&&!active} onClick={() => production?graphic('visibility',{category:'chat',value:!chatVisible}):setChatVisible(!chatVisible)}>{chatVisible ? <Eye size={17}/> : <EyeOff size={17}/>}</button></div></div>
       <div className="chat-state"><span className={'state-dot ' + (chatVisible && !chatPaused ? 'ok' : 'warn')}/>{!chatVisible ? 'Grafika CHAT skryta' : chatPaused ? 'Grafika CHAT pozastavena' : 'Automatika CHAT aktivní'}</div>
       <div className="filter-row"><button type="button" className={filter === 'all' ? 'selected' : ''} onClick={() => {setFilter('all');returnToNewest();}}>Vše ({messages.length})</button><button type="button" className={filter === 'favorites' ? 'selected' : ''} onClick={() => {setFilter('favorites');returnToNewest();}}>Oblíbené ({chatFavorites.length})</button></div>
       <div className="messages" ref={chatScroll} role="log" aria-label="Zprávy chatu od nejnovějších" onScroll={event=>scrollChat(event.currentTarget.scrollTop)} onFocusCapture={freezeChat} onPointerLeave={event=>leaveChatHover(event.pointerType)}>{visibleMessages.map(m => <article className="message" key={m.id} onPointerEnter={event=>{if(event.pointerType!=='touch')freezeChat();}} onPointerDown={freezeChat}><span className="avatar" aria-hidden="true">{m.author.replace(/^@/,'').slice(0,1).toUpperCase()}{m.avatarUrl&&<img src={m.avatarUrl} alt="" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.style.display='none';}}/>}</span><div className="message-content"><div className="message-meta"><strong>{m.author}</strong><time>{m.time}</time>{m.role && <span className="role">{m.role==='owner'?'Vlastník':m.role==='moderator'?'Moderátor':'Člen'}</span>}</div><p>{m.text}</p></div><div className="message-actions" role="group" aria-label={`Akce komentáře od ${m.author}`}>{m.featuredShown&&<span className="message-shown-indicator" title="Už zobrazeno ve FEATURED" aria-label="Už zobrazeno ve FEATURED"><Check size={15}/></span>}<button type="button" className={m.favorite ? 'is-active' : ''} aria-pressed={m.favorite} aria-label={m.favorite ? 'Odebrat z oblíbených' : 'Přidat do oblíbených'} title={m.favorite ? 'Odebrat z oblíbených' : 'Přidat do oblíbených'} disabled={production&&!active} onClick={() => toggleFavorite(m.id)}><Star size={17} fill={m.favorite ? 'currentColor' : 'none'}/></button><button type="button" className={activeFeatured === m.id ? 'is-active' : ''} aria-pressed={activeFeatured === m.id} aria-label="Zvýraznit komentář" disabled={production&&!active} onClick={() => { showFeatured(m.id); }} title="Zvýraznit komentář"><Eye size={17}/></button></div></article>)}{visibleMessages.length === 0 && <p className="empty">{production?((trial?.status==='connected'||(trial?.status==='fallback'&&!!trial.lastSuccess))?'Čeká na komentáře.':'Čeká na připojení YouTube Collectoru.'):'Žádné zprávy v tomto filtru.'}</p>}</div>
       <div className="chat-foot"><span>{messages.length} {production?'zpráv':'testovacích zpráv'}{unseenCount>0&&<strong className="chat-unread" role="status"> · {unseenCount} nových</strong>}</span><button type="button" onClick={returnToNewest} title="Zobrazit nejnovější zprávy nahoře"><RotateCcw size={14}/> Na začátek</button></div></section>
       <div className={'directing-column ' + (mobilePage !== 'directing' ? 'mobile-hidden' : '')}>
-        <DirectingPanels production={production} server={snapshot?.state} serverReady={active} onCommand={send} messages={messages} favorites={favorites} shownMessages={shownMessages} featuredId={activeFeatured} onFeature={showFeatured} collapsed={collapsed} toggle={category=>setCollapsed(v=>({...v,[category]:!v[category]}))}/>
+        <DirectingPanels graphics={trial?.graphics} onGraphic={graphic} libraryReady={ready} production={production} server={snapshot?.state} serverReady={active} onCommand={send} messages={messages} favorites={favorites} shownMessages={shownMessages} featuredId={activeFeatured} onFeature={showFeatured} collapsed={collapsed} toggle={category=>setCollapsed(v=>({...v,[category]:!v[category]}))}/>
       </div>
     </div>
   </div>;
@@ -197,7 +198,7 @@ function DemoApplication({ production = false, account }: { production?: boolean
   },[client]);
   const trial=view?.youtube??null;
   useEffect(()=>{if(!production)return;const icon=document.querySelector<HTMLLinkElement>('link[rel="icon"]');if(icon)icon.href=import.meta.env.BASE_URL+'assets/livepanel-'+((trial?.status==='connected'||(trial?.status==='fallback'&&!!trial.lastSuccess))?'live':'idle')+'.svg';},[production,trial?.status,trial?.lastSuccess]);
-  return <Shell production={production} account={account} collectorStatus={trial?.status}>{section => {
+  return <Shell production={production} account={account} collectorStatus={trial?.status} overlayConnected={trial?.graphics?.connected}>{section => {
     if (section === 'live') return <Directing production={production} trial={trial} client={client} view={view}/>;
     if (section === 'intro' || section === 'break' || section === 'outro') return <SceneEditor key={section} kind={section}/>;
     if (section === 'archive') return <ArchivePage/>;

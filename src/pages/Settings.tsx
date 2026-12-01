@@ -21,6 +21,7 @@ export default function SettingsPage({production=false,trial}: {production?:bool
       </nav>
       <div className="lp-settings-main">
         {section==='general'&&<Surface title="Základní údaje" subtitle="Konfigurace projektu">
+          {production&&<div className="lp-kv"><span>OBS Browser Source (1920 × 1080)</span><a href="/overlay/live" target="_blank" rel="noreferrer">Otevřít overlay</a><PanelButton onClick={()=>void navigator.clipboard.writeText(location.origin+'/overlay/live')}>Kopírovat URL</PanelButton></div>}
           <div className="lp-kv"><span>Název</span><strong>Metrobus LivePanel</strong></div>
           <div className="lp-kv"><span>Budoucí provozní adresa</span><strong>panel.metrobus.cz</strong></div>
           <div className="lp-kv"><span>Testovací frontend</span><strong>GitHub Pages</strong></div>
