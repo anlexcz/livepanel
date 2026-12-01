@@ -30,7 +30,7 @@ export class ChatTrial {
  subscribe(fn:()=>void){this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};}
  private emit(){for(const fn of this.listeners){try{fn();}catch{}}}
  snapshot(){
-  const rows=this.videoId?this.db.prepare('SELECT payload,favorite,featured_shown FROM collector_messages WHERE video_id=? AND json_extract(payload,'$.kind')='chat' ORDER BY received_at_ms DESC,rowid DESC LIMIT 200').all(this.videoId) as {payload:string;favorite:number;featured_shown:number}[]:[];
+  const rows=this.videoId?this.db.prepare("SELECT payload,favorite,featured_shown FROM collector_messages WHERE video_id=? AND json_extract(payload,'$.kind')='chat' ORDER BY received_at_ms DESC,rowid DESC LIMIT 200").all(this.videoId) as {payload:string;favorite:number;featured_shown:number}[]:[];
   const messages=rows.reverse().map(x=>({...JSON.parse(x.payload) as NormalizedMessage,favorite:x.favorite===1,featuredShown:x.featured_shown===1})).filter(x=>x.kind==='chat');
   return {configured:!!this.token,channel:this.channel,status:this.status,videoId:this.videoId,reason:this.reason,
    lastSuccess:this.diagnostics?.lastSuccessfulAtMs??null,method:this.diagnostics?.method??null,diagnostics:this.diagnostics,messages};
@@ -91,7 +91,7 @@ export class ChatTrial {
     loadCheckpoint:method=>(this.db.prepare('SELECT token FROM collector_checkpoints WHERE live_chat_id=? AND method=?').get(chat,method) as {token:string}|undefined)?.token,
     saveCheckpoint:(method,token)=>{this.db.prepare('INSERT INTO collector_checkpoints VALUES(?,?,?) ON CONFLICT(live_chat_id,method) DO UPDATE SET token=excluded.token').run(chat,method,token);},
     onMessage:({message,recovered})=>{
-     const result=this.db.prepare('INSERT OR IGNORE INTO collector_messages VALUES(?,?,?,?,?,?)').run(chat,message.externalId,id,JSON.stringify(message),message.receivedAtMs,recovered?1:0);
+     const result=this.db.prepare('INSERT OR IGNORE INTO collector_messages(live_chat_id,external_id,video_id,payload,received_at_ms,recovered) VALUES(?,?,?,?,?,?)').run(chat,message.externalId,id,JSON.stringify(message),message.receivedAtMs,recovered?1:0);
      if(result.changes)this.emit();
     },
     onStatus:d=>{this.diagnostics=d;this.status=d.status==='streaming'?'connected':d.status;this.reason=d.reason;this.emit();}
