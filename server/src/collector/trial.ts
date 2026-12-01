@@ -13,6 +13,8 @@ import type {ProductionStore} from '../production/store.js';
 import type {CommandProcessor} from '../communication/processor.js';
 
 export class ChatTrial {
+ graphics?:{view:()=>unknown;command:(action:string,p:Record<string,unknown>)=>void};
+ refresh(){this.emit();}
  onGraphic?:(message:NormalizedMessage,recovered:boolean)=>void;
  private controller:AbortController|null=null;
  private task:Promise<void>|null=null;
@@ -34,7 +36,7 @@ export class ChatTrial {
   const rows=this.videoId?this.db.prepare("SELECT payload,favorite,featured_shown FROM collector_messages WHERE video_id=? AND json_extract(payload,'$.kind')='chat' ORDER BY received_at_ms DESC,rowid DESC LIMIT 200").all(this.videoId) as {payload:string;favorite:number;featured_shown:number}[]:[];
   const messages=rows.reverse().map(x=>({...JSON.parse(x.payload) as NormalizedMessage,favorite:x.favorite===1,featuredShown:x.featured_shown===1})).filter(x=>x.kind==='chat');
   return {configured:!!this.token,channel:this.channel,status:this.status,videoId:this.videoId,reason:this.reason,
-   lastSuccess:this.diagnostics?.lastSuccessfulAtMs??null,method:this.diagnostics?.method??null,diagnostics:this.diagnostics,messages};
+   lastSuccess:this.diagnostics?.lastSuccessfulAtMs??null,method:this.diagnostics?.method??null,diagnostics:this.diagnostics,graphics:this.graphics?.view(),messages};
  }
  setFavorite(id:string,value:boolean):boolean{
   const video=this.store.read().streamId;
@@ -138,6 +140,14 @@ export function registerChatTrial(app:FastifyInstance,auth:AuthService,origin:st
     if(typeof body?.id!=='string'||body.id.length>256||typeof body.favorite!=='boolean')return reply.code(400).send({error:'invalid_input'});
     if(!trial.setFavorite(body.id,body.favorite))return reply.code(409).send({error:'message_unavailable'});
     return {ok:true};
+  });
+  app.post('/api/auth/youtube/graphics',async(req,reply)=>{
+    reply.header('Cache-Control','no-store');
+    if(req.headers.origin!==origin)return reply.code(403).send({error:'forbidden'});
+    if(!auth.authenticate(cookieToken(req.headers.cookie)))return reply.code(401).send({error:'unauthorized'});
+    const b=req.body as {action?:unknown;payload?:unknown}|null;
+    if(typeof b?.action!=='string'||!b.payload||typeof b.payload!=='object'||Array.isArray(b.payload)||!trial.graphics)return reply.code(400).send({error:'invalid_input'});
+    try{trial.graphics.command(b.action,b.payload as Record<string,unknown>);trial.refresh();return {ok:true};}catch{return reply.code(409).send({error:'invalid_graphics_action'});}
   });
   app.post('/api/auth/youtube/stop',async(req,reply)=>{
     reply.header('Cache-Control','no-store');

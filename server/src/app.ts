@@ -39,6 +39,8 @@ export function createApp(db:Database.Database,logLevel='info',options:AppOption
     const overlay=registerOverlay(app,db,store,processor,options.publicOrigin);
     const youtube=new ChatTrial(options.youtubeAccessTokenProvider??null,db,store,processor);
     youtube.onGraphic=overlay.ingest;
+    youtube.graphics=overlay;
+    overlay.subscribe(()=>youtube.refresh());
     registerChatTrial(app,auth,options.publicOrigin,youtube);
     registerOperatorSocket(app,store,processor,auth,options.publicOrigin,youtube);
     youtube.resume();
