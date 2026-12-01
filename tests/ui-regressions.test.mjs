@@ -84,7 +84,9 @@ test('settings and diagnostics reuse shared components without changing content 
   const diagnostics = read('src/pages/Diagnostics.tsx');
   assert.ok(ui.includes('export function InfoRow('));
   assert.ok(ui.includes('export function MetricCard('));
-  assert.equal((settings.match(/<InfoRow /g) || []).length, 5);
+  assert.equal((settings.match(/<InfoRow /g) || []).length, 6);
+  assert.match(settings,/section==='youtube'&&production/);
+  assert.match(settings,/section==='youtube'&&!production/);
   assert.equal((diagnostics.match(/<MetricCard /g) || []).length, 6);
   for (const label of ['Testovací operátor', 'Metrobus', 'YouTube kanál Metrobus', 'Responzivní režie', 'Bezpečné ovládání']) {
     assert.ok(settings.includes('title="' + label + '"'));

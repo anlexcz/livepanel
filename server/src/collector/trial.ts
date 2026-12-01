@@ -15,6 +15,7 @@ export class ChatTrial {
   private messages:NormalizedMessage[]=[];
   private seen=new Set<string>();
   private channel:string|null=null;
+  private identifying:Promise<string|null>|null=null;
   private lastSuccess:number|null=null;
   constructor(private readonly token:AccessTokenProvider|null,private readonly transport:typeof fetch=fetch){}
   snapshot(){return {configured:!!this.token,channel:this.channel,status:this.status,videoId:this.videoId,
@@ -22,7 +23,12 @@ export class ChatTrial {
   async identify(){
     if(!this.token)return null;
     if(this.channel)return this.channel;
-    const token=await this.token();
+    if(this.identifying)return this.identifying;
+    this.identifying=this.lookupChannel().finally(()=>{this.identifying=null;});
+    return this.identifying;
+  }
+  private async lookupChannel(){
+    const token=await this.token!();
     const response=await this.transport('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',{
       headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000),redirect:'error'});
     if(!response.ok)throw Error('Channel lookup failed');
@@ -63,8 +69,9 @@ export class ChatTrial {
       this.messages=this.messages.slice(-200);
       this.lastSuccess=Date.now();this.status='connected';
       if(batch.offlineAt){this.reason='ended';return;}
+      if(!batch.nextPageToken){this.reason='missing_continuation';return;}
       pageToken=batch.nextPageToken;
-      await abortableDelay(Math.max(10000,batch.pollingIntervalMillis??10000),signal);
+      await abortableDelay(Math.min(600000,Math.max(10000,batch.pollingIntervalMillis??10000)),signal);
     }
     if(!signal.aborted)this.reason='test_limit';
   }
