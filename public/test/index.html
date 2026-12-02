@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metrobus LivePanel | Overlay Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171b20;color:#e8edf2;font:15px system-ui,sans-serif}
+main{max-width:1800px;margin:auto;padding:20px}h1{font-size:24px;margin:0 0 6px}p{color:#b4bec8;margin:0 0 18px}
+.controls{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-bottom:16px}
+fieldset{border:1px solid #49515b;padding:8px 12px;display:flex;gap:10px;flex-wrap:wrap}legend{color:#c4cbd3;font-size:12px}
+button,select{background:#242b33;color:#fff;border:1px solid #59636f;padding:8px 12px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#87cefa;color:#17212a;border-color:#87cefa}label{white-space:nowrap;cursor:pointer}
+#previews{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}#previews.single{grid-template-columns:minmax(0,1fr);max-width:1600px;margin:auto}
+.preview h2{font-size:17px;margin:0 0 8px}.stage{position:relative;aspect-ratio:16/9;overflow:hidden;border:1px solid #59636f;background:#343d47}
+.stage iframe{border:0;position:absolute;top:0;left:0;width:1920px;height:1080px;transform-origin:top left;pointer-events:none}
+@media(max-width:850px){#previews{grid-template-columns:1fr}}
+</style></head>
+<body>
+<script>
+(function(){
+const params=new URLSearchParams(location.search);
+const categories=['CHAT','FEATURED','EVENT','TICKER','EDITORIAL'];
+if(params.has('scene')){
+ document.body.className='overlay-body';
+ document.body.style.margin='0';
+ for(const file of ['base.css','theme.css','original.css','info.css']){
+  const link=document.createElement('link');link.rel='stylesheet';link.href='../overlay/assets/'+file;document.head.append(link);
+ }
+ const style=document.createElement('style');style.textContent='html,body{background:transparent!important;background-image:none!important}.stack-layer{transform-origin:bottom right}.featured-layer,.names{transform-origin:bottom left}.topic{transform-origin:top left}.popup-layer{transform-origin:top center}.names{transition:none!important}';document.head.append(style);
+ document.body.innerHTML='<div id="overlayViewport" class="overlay-viewport"><div id="overlayRoot" class="overlay-root"><div id="ticker" class="topic">Co přinese nový železniční grafikon?</div><div id="editorial" class="names"><div class="name"><span>Metrobus | Pokec</span><strong>Host dnešního vysílání</strong></div></div><section id="popupLayer" class="popup-layer is-empty"></section><section id="featuredLayer" class="featured-layer is-empty"></section><section id="stackLayer" class="stack-layer"></section></div></div>';
+ const el=id=>document.getElementById(id);
+ const layers={CHAT:el('stackLayer'),FEATURED:el('featuredLayer'),EVENT:el('popupLayer'),TICKER:el('ticker'),EDITORIAL:el('editorial')};
+ let settings={scale:1,visible:categories,background:'neutral'};
+ const backgrounds={neutral:'linear-gradient(125deg,#52616d,#303941 55%,#687780)',dark:'#14191f',light:'#d7dce0'};
+ function apply(){
+  const s=settings.scale;
+  document.documentElement.style.setProperty('background',backgrounds[settings.background]||backgrounds.neutral,'important');
+  for(const key of categories){
+   const node=layers[key];node.style.visibility=settings.visible.includes(key)?'visible':'hidden';
+   node.style.transform=key==='EVENT'?'translateX(-50%) scale('+s+')':'scale('+s+')';
+  }
+  const height=settings.visible.includes('FEATURED')&&!layers.FEATURED.classList.contains('is-empty')?layers.FEATURED.offsetHeight*s:0;
+  layers.EDITORIAL.style.setProperty('--editorial-bottom',(32+(height?height+12:0))+'px');
+ }
+ window.setLabSettings=next=>{settings=next;apply()};
+ new ResizeObserver(apply).observe(layers.FEATURED);
+ new MutationObserver(apply).observe(layers.FEATURED,{attributes:true,attributeFilter:['class']});
+ const msg=(id,author,text)=>({messageId:id,authorDisplayName:author,messageTextDisplay:text,avatarUrl:null,isHighlighted:false});
+ const script=document.createElement('script');script.src='../overlay/assets/renderer.js';
+ script.onload=()=>{
+  const now=Date.now();
+  window.applyMetrobusSnapshot({
+   stack:{enabled:true,hardHidden:false,reset:0,items:[
+    msg('1','Petr z Prahy','Zdravím všechny ze severu Prahy!'),
+    msg('2','Městská doprava','Jak to vypadá s novými tramvajemi?'),
+    msg('3','Martin','Těším se na změny jízdních řádů. Snad se zlepší i návaznosti vlaků a autobusů.'),
+    msg('4','Šotouš 97','Díky za dnešní vysílání!')
+   ]},
+   featured:{enabled:true,current:{...msg('f','Tomáš','Myslíte, že nový grafikon přinese lepší spojení mezi Prahou a regionem?'),shownAt:new Date(now-300000).toISOString(),expiresAt:new Date(now+600000).toISOString()}},
+   popup:{current:{...msg('e','Podporovatel',''),jobId:'demo-event',popupKind:'money',typeLabel:'superChatEvent',amountDisplayString:'100 Kč',expiresAt:new Date(now+600000).toISOString()}}
+  });apply();
+ };
+ script.onerror=()=>{document.body.textContent='Nepodařilo se načíst produkční renderer.'};
+ document.body.append(script);apply();return;
+}
+document.body.innerHTML='<main><h1>Overlay Lab</h1><p>Metrobus LivePanel · test velikosti grafiky · 1920 × 1080 · pouze ukázková data</p><div class="controls"><fieldset><legend>Zobrazení</legend><button data-mode="all" aria-pressed="true">Vedle sebe</button><button data-mode="100" aria-pressed="false">100 %</button><button data-mode="90" aria-pressed="false">90 %</button><button data-mode="85" aria-pressed="false">85 %</button></fieldset><fieldset id="categories"><legend>Vrstvy</legend></fieldset><fieldset><legend>Pozadí</legend><select id="background" aria-label="Pozadí"><option value="neutral">Neutrální</option><option value="dark">Tmavé</option><option value="light">Světlé</option></select></fieldset></div><div id="previews"></div><p style="margin-top:16px">Měřítko zmenšuje jednotlivé vrstvy kolem jejich původních kotev. Počet zpráv a zalomení zůstávají stejné. Náhled nepoužívá produkční připojení.</p></main>';
+ const previews=document.getElementById('previews');
+ const categoryBox=document.getElementById('categories');
+ let mode='all';
+ for(const key of categories){const label=document.createElement('label');const input=document.createElement('input');input.type='checkbox';input.value=key;input.checked=true;input.addEventListener('change',update);label.append(input,' '+key);categoryBox.append(label);}
+ const frames=[100,90,85].map(scale=>{
+  const card=document.createElement('section');card.className='preview';card.innerHTML='<h2>'+scale+' %</h2><div class="stage"></div>';
+  const stage=card.querySelector('.stage'),frame=document.createElement('iframe');frame.title='Overlay '+scale+' %';frame.src='?scene=1';stage.append(frame);previews.append(card);
+  function resize(){frame.style.transform='scale('+stage.clientWidth/1920+')'}
+  new ResizeObserver(resize).observe(stage);frame.addEventListener('load',()=>{resize();update()});
+  return {scale,card,frame};
+ });
+ function update(){
+  const visible=Array.from(categoryBox.querySelectorAll('input:checked'),x=>x.value);
+  const background=document.getElementById('background').value;
+  previews.classList.toggle('single',mode!=='all');
+  for(const item of frames){item.card.hidden=mode!=='all'&&mode!==String(item.scale);item.frame.contentWindow?.setLabSettings?.({scale:item.scale/100,visible,background});}
+  for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-pressed',String(button.dataset.mode===mode));
+ }
+ for(const button of document.querySelectorAll('[data-mode]'))button.addEventListener('click',()=>{mode=button.dataset.mode;update()});
+ document.getElementById('background').addEventListener('change',update);update();
+})();
+</script>
+</body></html>
