@@ -23,9 +23,9 @@ const categories=['CHAT','FEATURED','EVENT','TICKER','EDITORIAL'];
 if(params.has('scene')){
  document.body.className='overlay-body';
  document.body.style.margin='0';
- for(const file of ['base.css','theme.css','original.css','info.css']){
-  const link=document.createElement('link');link.rel='stylesheet';link.href='../overlay/assets/'+file;document.head.append(link);
- }
+ const stylesReady=Promise.all(['base.css','theme.css','original.css','info.css'].map(file=>new Promise((resolve,reject)=>{
+  const link=document.createElement('link');link.rel='stylesheet';link.href='../overlay/assets/'+file;link.onload=resolve;link.onerror=reject;document.head.append(link);
+ })));
  const style=document.createElement('style');style.textContent='html,body{background:transparent!important;background-image:none!important}.stack-layer{transform-origin:bottom right}.featured-layer,.names{transform-origin:bottom left}.topic{transform-origin:top left}.popup-layer{transform-origin:top center}.names{transition:none!important}';document.head.append(style);
  document.body.innerHTML='<div id="overlayViewport" class="overlay-viewport"><div id="overlayRoot" class="overlay-root"><div id="ticker" class="topic">Co přinese nový železniční grafikon?</div><div id="editorial" class="names"><div class="name"><span>Metrobus | Pokec</span><strong>Host dnešního vysílání</strong></div></div><section id="popupLayer" class="popup-layer is-empty"></section><section id="featuredLayer" class="featured-layer is-empty"></section><section id="stackLayer" class="stack-layer"></section></div></div>';
  const el=id=>document.getElementById(id);
@@ -61,7 +61,7 @@ if(params.has('scene')){
   });apply();
  };
  script.onerror=()=>{document.body.textContent='Nepodařilo se načíst produkční renderer.'};
- document.body.append(script);apply();return;
+ stylesReady.then(()=>{document.body.append(script);apply()}).catch(()=>{document.body.textContent='Nepodařilo se načíst produkční CSS.'});apply();return;
 }
 document.body.innerHTML='<main><h1>Overlay Lab</h1><p>Metrobus LivePanel · test velikosti grafiky · 1920 × 1080 · pouze ukázková data</p><div class="controls"><fieldset><legend>Zobrazení</legend><button data-mode="all" aria-pressed="true">Vedle sebe</button><button data-mode="100" aria-pressed="false">100 %</button><button data-mode="90" aria-pressed="false">90 %</button><button data-mode="85" aria-pressed="false">85 %</button></fieldset><fieldset id="categories"><legend>Vrstvy</legend></fieldset><fieldset><legend>Pozadí</legend><select id="background" aria-label="Pozadí"><option value="neutral">Neutrální</option><option value="dark">Tmavé</option><option value="light">Světlé</option></select></fieldset></div><div id="previews"></div><p style="margin-top:16px">Měřítko zmenšuje jednotlivé vrstvy kolem jejich původních kotev. Počet zpráv a zalomení zůstávají stejné. Náhled nepoužívá produkční připojení.</p></main>';
  const previews=document.getElementById('previews');
